@@ -236,3 +236,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 .leaflet-control-attribution{background:none!important;font-size:9px;opacity:.45}
 .leaflet-control-attribution a{color:inherit}
+.panel-x { z-index: 2; }
+.big-stamp { position: fixed; inset: 0; z-index: 900; display: grid; place-items: center; background: rgba(26, 11, 51, .55);
+  animation: fade .2s ease-out, fadeOut .35s ease-in 1.55s forwards; }
+.big-stamp span { font: 900 clamp(36px, 11vw, 110px)/.95 var(--display); color: var(--pink); text-align: center; text-transform: none;
+  border: 8px solid var(--pink); padding: 18px 26px; rotate: -8deg; background: rgba(255, 246, 234, .92);
+  box-shadow: 10px 10px 0 var(--night); animation: slam .45s var(--spring) both; }
+@keyframes slam { from { transform: scale(2.6); opacity: 0; } 70% { opacity: 1; } }
+@keyframes fadeOut { to { opacity: 0; } }

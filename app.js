@@ -150,11 +150,20 @@ function openCard(id) {
   document.body.classList.add('card-open');
   card.querySelector('.x').onclick = closeCard;
   card.querySelector('.vote').onclick = () => { openCard.boom = !mine; toggleVote(id, me); };
+  // Большой штамп на весь экран: когда банда только что собралась или впервые открыл такое место.
+  if (fans.length === CREW.length && (openCard.boom || !bigStamp.seen.has(id))) bigStamp(id);
   if (openCard.boom) { card.querySelector('.vote').classList.add('boom'); openCard.boom = false; }
   card.querySelector('.days').onclick = e => { const d = +e.target.dataset.d; if (d) setDay(id, d === day ? 0 : d); };
   card.querySelector('.go').onclick = () => route(p);
   card.querySelector(`.days [aria-pressed="true"]`)?.scrollIntoView({ inline: 'center', block: 'nearest' });
 }
+function bigStamp(id) {
+  bigStamp.seen.add(id);
+  const el = document.createElement('div'); el.className = 'big-stamp'; el.setAttribute('aria-hidden', 'true');
+  el.innerHTML = '<span>Вся банда<br>в деле</span>';
+  el.onclick = () => el.remove(); document.body.append(el); setTimeout(() => el.remove(), 1900);
+}
+bigStamp.seen = new Set();
 function closeCard() {
   const c = $('#card'); openId = null; document.body.classList.remove('card-open'); $('.mark.on')?.classList.remove('on');
   if (c.hidden) return;
