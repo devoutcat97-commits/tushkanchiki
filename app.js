@@ -23,6 +23,7 @@ $('#who').onclick = () => { $('#app').hidden = true; $('#pick').hidden = false; 
 
 // ── Карта
 const map = L.map('map', { zoomControl: false, attributionControl: true });
+map.attributionControl.setPrefix(false);
 // До 16 зума — чистая Esri Canvas (без границ и паромных пунктиров), глубже — OSM: у Esri там нет тайлов.
 const neon = L.layerGroup([
   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
