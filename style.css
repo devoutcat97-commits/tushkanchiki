@@ -108,7 +108,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .card .x { position: absolute; top: 4px; right: 4px; width: var(--tap); height: var(--tap); border: 0; background: none; font-size: 20px; }
 .card .warn { font: 700 20px var(--hand); color: #A3115C; }
 .card:has(.gang) { margin-top: 24px; }
-.gang { position: absolute; top: -18px; right: 56px; rotate: 7deg; font: 900 12px/1.1 var(--display); color: var(--pink);
+.gang { position: absolute; top: 8px; right: 52px; rotate: 7deg; font: 900 12px/1.1 var(--display); color: var(--pink);
   border: 3px double var(--pink); padding: 6px 8px; max-width: 110px; text-align: center; background: rgba(255, 246, 234, .9); }
 .pc { display: grid; gap: 4px; margin: 10px 0; padding: 10px; background: #fff; border: 2px dashed var(--night); }
 .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px; }
