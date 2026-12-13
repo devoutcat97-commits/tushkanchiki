@@ -174,3 +174,5 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .city button, .who { font-size: 11px; padding: 0 8px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+.leaflet-control-attribution{background:none!important;font-size:9px;opacity:.45}
+.leaflet-control-attribution a{color:inherit}
