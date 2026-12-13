@@ -1,0 +1,242 @@
+import { PLACES, CATS, CITIES, CREW, TIPS, BASE, svg } from './places.js';
+import { SEVEN } from './seven.js';
+import { initStore, toggleVote, setDay } from './store.js';
+
+const $ = s => document.querySelector(s);
+const DAYS = 16; // ~1,5 недели Пхукет + 5 дней Бангкок
+const STACK_PX = 44; // метки ближе этого на экране собираются в стопку
+const reelUrl = code => `https://www.instagram.com/p/${code}/`;
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const stars = n => `<span class="stars" aria-label="Хотят ${n} из ${CREW.length}">${CREW.map((_, i) => `<i class="${i < n ? 'on' : ''}">★</i>`).join('')}</span>`;
+const calm = matchMedia('(prefers-reduced-motion: reduce)');
+
+let me = localStorage.getItem('tush-me');
+let city = 'phuket';
+let shown = new Set(Object.keys(CATS));
+let state = { votes: {}, plan: {} };
+let openId = null;
+
+// ── Выбор персонажа
+$('#crew').innerHTML = CREW.map((n, i) => `<button data-n="${n}">${n}</button>`).join('');
+$('#crew').onclick = e => { const n = e.target.closest('button')?.dataset.n; if (n) { me = n; localStorage.setItem('tush-me', n); start(); } };
+$('#who').onclick = () => { $('#app').hidden = true; $('#pick').hidden = false; };
+
+// ── Карта
+const map = L.map('map', { zoomControl: false, attributionControl: true });
+// До 16 зума — чистая Esri Canvas (без границ и паромных пунктиров), глубже — OSM: у Esri там нет тайлов.
+const neon = L.layerGroup([
+  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+    { attribution: '© Esri', maxZoom: 16, className: 'esri' }),
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    { attribution: '© OpenStreetMap', minZoom: 17, maxZoom: 19, className: 'osm' })]);
+const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+  { attribution: '© Esri', maxZoom: 19 });
+neon.addTo(map);
+$('#map').classList.add('neon');
+$('#layer').onclick = () => {
+  const toSat = map.hasLayer(neon);
+  map.removeLayer(toSat ? neon : sat); (toSat ? sat : neon).addTo(map);
+  $('#map').classList.toggle('neon', !toSat);
+  $('#layer').textContent = toSat ? 'Неон' : 'Спутник';
+};
+const marks = L.layerGroup().addTo(map);
+const labels = L.layerGroup().addTo(map);
+// 7-Eleven — мелкие точки, только с 16-го зума, чтобы не засорять общий вид.
+const seven = L.layerGroup(SEVEN.map(ll => L.circleMarker(ll, { radius: 9, weight: 2, color: '#fff', fillColor: '#00A862', fillOpacity: 1 })
+  .bindTooltip('7-Eleven', { direction: 'top', offset: [0, -6] }).on('click', () => openSeven(ll))));
+function openSeven(ll) {
+  closeCard();
+  const card = $('#card');
+  card.style.setProperty('--c', '#00A862');
+  card.innerHTML = `<button class="x" aria-label="Закрыть">✕</button>
+    <span class="tag">${svg(CATS.life.icon, 18)} Магазин у дома</span>
+    <h2>7-Eleven</h2>
+    <p>Круглосуточный магазин: вода, пиво, снеки, тосты, сим-карты, пополнение баланса.</p>
+    <p class="dist">${fromBase(ll)}</p>
+    <div class="row links"><button class="go">Проложить маршрут</button></div>`;
+  card.hidden = false; document.body.classList.add('card-open');
+  card.querySelector('.x').onclick = closeCard;
+  card.querySelector('.go').onclick = () => route({ ll });
+}
+map.on('zoomend', () => {
+  const close = map.getZoom() >= 16;
+  $('#map').classList.toggle('close-zoom', close);
+  close ? seven.addTo(map) : seven.remove();
+  draw();
+});
+
+// Жадная группировка по экранному расстоянию: для 20–30 точек проще и легче плагина кластеров.
+function stacks(list) {
+  const out = [];
+  list.forEach(p => {
+    const pt = map.latLngToLayerPoint(p.ll);
+    const s = out.find(s => s.pt.distanceTo(pt) < STACK_PX);
+    s ? s.items.push(p) : out.push({ pt, items: [p] });
+  });
+  return out;
+}
+
+function draw() {
+  if (!map._loaded) return;
+  marks.clearLayers(); labels.clearLayers();
+  CITIES[city].labels.forEach(([t, ll]) =>
+    L.marker(ll, { interactive: false, keyboard: false, icon: L.divIcon({ className: '', html: `<div class="area-label">${t}</div>` }) }).addTo(labels));
+  if (BASE.city === city) L.marker(BASE.ll, { title: BASE.name, zIndexOffset: 900, icon: L.divIcon({ className: '',
+    html: `<div class="base">${svg('M4 11 12 4l8 7M6 9.5V20h12V9.5M10 20v-5h4v5', 16)}<span>База</span></div>`, iconSize: [30, 30], iconAnchor: [15, 15] }) }).addTo(labels);
+  stacks(PLACES.filter(p => p.city === city && shown.has(p.cat))).forEach(({ items }) => {
+    if (items.length > 1) {
+      const html = `<div class="mark stack" style="--c:${CATS[items[0].cat].color}">${items.length}</div>`;
+      return L.marker(items[0].ll, { title: items.map(p => p.name).join(', '), icon: L.divIcon({ className: '', html, iconSize: [44, 44], iconAnchor: [22, 22] }) })
+        .on('click', () => map.getZoom() >= 17 ? pickFrom(items)
+          : map.fitBounds(L.latLngBounds(items.map(p => p.ll)), { padding: [90, 90], maxZoom: 18 })).addTo(marks);
+    }
+    const p = items[0], n = Object.keys(state.votes[p.id] || {}).length;
+    const html = `<div class="mark ${p.approx ? 'approx' : ''} ${n === CREW.length ? 'all' : ''}" style="--c:${CATS[p.cat].color}">${svg(CATS[p.cat].icon)}${n ? stars(n) : ''}</div>`;
+    L.marker(p.ll, { title: p.name, icon: L.divIcon({ className: '', html, iconSize: [44, 44], iconAnchor: [22, 22] }) })
+      .on('click', () => openCard(p.id)).addTo(marks);
+  });
+}
+
+// По прямой ×1.3 ≈ по улицам. Пешком 5 км/ч, дальше 2 км — уже байк/такси ~25 км/ч.
+function fromBase(ll) {
+  const km = map.distance(BASE.ll, ll) / 1000 * 1.3;
+  return km < 2 ? `От базы ~${Math.max(1, Math.round(km / 5 * 60))} мин пешком` : `От базы ~${km.toFixed(0)} км, ~${Math.round(km / 25 * 60) + 5} мин на байке`;
+}
+
+// Стопка, которую уже не раздвинуть зумом (точки почти в одном здании) — выбор списком.
+function pickFrom(items) {
+  closeCard();
+  const card = $('#card');
+  card.style.setProperty('--c', CATS[items[0].cat].color);
+  card.innerHTML = `<button class="x" aria-label="Закрыть">✕</button><h2>Здесь ${items.length} ${items.length < 5 ? 'места' : 'мест'}</h2>
+    <ul class="pick-list">${items.map(p => `<li style="--c:${CATS[p.cat].color}"><button data-id="${p.id}">${svg(CATS[p.cat].icon, 18)} ${esc(p.name)}</button></li>`).join('')}</ul>`;
+  card.hidden = false; document.body.classList.add('card-open');
+  card.querySelector('.x').onclick = closeCard;
+  card.querySelector('.pick-list').onclick = e => { const b = e.target.closest('button[data-id]'); if (b) openCard(b.dataset.id); };
+}
+
+// ── Карточка: досье миссии
+function openCard(id) {
+  openId = id;
+  const p = PLACES.find(x => x.id === id), c = CATS[p.cat];
+  const fans = Object.keys(state.votes[id] || {});
+  const mine = fans.includes(me);
+  const day = state.plan[id] || 0;
+  const card = $('#card');
+  card.style.setProperty('--c', c.color);
+  card.innerHTML = `
+    <button class="x" aria-label="Закрыть">✕</button>
+    ${fans.length === CREW.length ? '<div class="gang">Вся банда в деле</div>' : ''}
+    <span class="tag">${svg(c.icon, 18)} ${c.name}</span>
+    <h2>${esc(p.name)}</h2>
+    <p>${esc(p.note)}</p>
+    ${p.g ? `<p class="dist">Google: ${p.g}</p>` : ''}
+    ${p.city === BASE.city ? `<p class="dist">${p.cat === "trip" ? "Добираться на лодке: трансфер от отеля до пирса и катер" : fromBase(p.ll)}</p>` : ''}
+    ${p.approx ? '<p class="warn">Точка примерная — проверь перед поездкой</p>' : ''}
+    ${p.pros || p.cons ? `<div class="pc">${p.pros ? `<span><b>Хвалят:</b> ${esc(p.pros)}</span>` : ''}${p.cons ? `<span><b>Жалуются:</b> ${esc(p.cons)}</span>` : ''}</div>` : ''}
+    <div class="row">
+      <button class="vote" aria-pressed="${mine}">${mine ? 'Я в деле' : 'Хочу'}</button>
+      <span class="who-in">${stars(fans.length)} ${fans.length ? esc(fans.join(', ')) : 'Пока никто не вписался'}</span>
+    </div>
+    <p class="days-l">День в плане</p>
+    <div class="days" role="group" aria-label="День в плане">${Array.from({ length: DAYS }, (_, i) =>
+      `<button data-d="${i + 1}" aria-pressed="${day === i + 1}">${i + 1}</button>`).join('')}</div>
+    <div class="row links">
+      <button class="go">Проложить маршрут</button>
+      ${p.reel ? `<a href="${reelUrl(p.reel)}" target="_blank" rel="noopener">Открыть рилс</a>` : ''}
+    </div>`;
+  card.hidden = false;
+  document.body.classList.add('card-open');
+  card.querySelector('.x').onclick = closeCard;
+  card.querySelector('.vote').onclick = () => toggleVote(id, me);
+  card.querySelector('.days').onclick = e => { const d = +e.target.dataset.d; if (d) setDay(id, d === day ? 0 : d); };
+  card.querySelector('.go').onclick = () => route(p);
+  card.querySelector(`.days [aria-pressed="true"]`)?.scrollIntoView({ inline: 'center', block: 'nearest' });
+}
+function closeCard() { $('#card').hidden = true; openId = null; document.body.classList.remove('card-open'); }
+
+// ── Маршрут внутри приложения: геолокация + публичный OSRM.
+// shortcut: демо-сервер OSRM без гарантий и только машина; если упрётся в лимиты — свой ключ (GraphHopper/ORS).
+const routeLayer = L.layerGroup().addTo(map);
+function routeBar(html) { const b = $('#route'); b.innerHTML = html; b.hidden = !html; b.querySelector('.r-x')?.addEventListener('click', clearRoute); }
+function clearRoute() { routeLayer.clearLayers(); routeBar(''); }
+function route(p) {
+  closeCard();
+  const gmaps = `<a href="https://www.google.com/maps/dir/?api=1&destination=${p.ll.join(',')}" target="_blank" rel="noopener">Google Maps</a>`;
+  if (!navigator.geolocation) return routeBar(`<span>Телефон не отдаёт геопозицию.</span>${gmaps}<button class="r-x">✕</button>`);
+  routeBar(`<span>Ищу, где ты…</span><button class="r-x">✕</button>`);
+  navigator.geolocation.getCurrentPosition(async pos => {
+    const me = [pos.coords.latitude, pos.coords.longitude];
+    try {
+      const r = await fetch(`https://router.project-osrm.org/route/v1/driving/${me[1]},${me[0]};${p.ll[1]},${p.ll[0]}?overview=full&geometries=geojson`).then(r => r.json());
+      const rt = r.routes?.[0];
+      if (!rt || rt.distance > 300000) throw 0; // дальше 300 км — ты ещё не в Таиланде
+      const line = rt.geometry.coordinates.map(([lng, lat]) => [lat, lng]);
+      routeLayer.clearLayers();
+      L.polyline(line, { color: '#1A0B33', weight: 10, opacity: .8 }).addTo(routeLayer);
+      L.polyline(line, { color: CATS[p.cat].color, weight: 5, dashArray: '1 10', lineCap: 'round' }).addTo(routeLayer);
+      L.marker(me, { zIndexOffset: 1000, interactive: false, icon: L.divIcon({ className: '', html: '<div class="you">Ты</div>', iconSize: [44, 44], iconAnchor: [22, 22] }) }).addTo(routeLayer);
+      map.fitBounds(L.latLngBounds(line), { paddingTopLeft: [40, 260], paddingBottomRight: [150, 40] });
+      routeBar(`<b>${esc(p.name)}</b><span>${(rt.distance / 1000).toFixed(1)} км · ~${Math.round(rt.duration / 60)} мин на машине</span>${gmaps}<button class="r-x" aria-label="Убрать маршрут">✕</button>`);
+    } catch {
+      routeBar(`<span>Отсюда дорогу не построить: ты далеко или туда только по воде.</span>${gmaps}<button class="r-x">✕</button>`);
+    }
+  }, () => routeBar(`<span>Разреши доступ к геопозиции, чтобы построить маршрут.</span>${gmaps}<button class="r-x">✕</button>`),
+  { enableHighAccuracy: true, timeout: 10000 });
+}
+
+// ── Заставка миссии при смене города
+function intro() {
+  if (calm.matches) return;
+  const el = $('#intro');
+  el.innerHTML = `<b>${CITIES[city].name}</b>`;
+  el.hidden = false; el.classList.remove('go'); void el.offsetWidth; el.classList.add('go');
+  clearTimeout(intro.t); intro.t = setTimeout(() => (el.hidden = true), 1600);
+}
+
+// ── Фильтры и город
+$('#cats').innerHTML = Object.entries(CATS).map(([k, c]) =>
+  `<button data-k="${k}" aria-pressed="true" style="--c:${c.color}">${svg(c.icon, 18)} ${c.name}</button>`).join('');
+$('#cats').onclick = e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const k = b.dataset.k; shown.has(k) ? shown.delete(k) : shown.add(k);
+  b.setAttribute('aria-pressed', shown.has(k)); draw();
+};
+document.querySelectorAll('.city button').forEach(b => b.onclick = () => {
+  if (b.dataset.city === city) return;
+  city = b.dataset.city;
+  document.querySelectorAll('.city button').forEach(x => x.setAttribute('aria-selected', x === b));
+  closeCard(); clearRoute(); map.setView(CITIES[city].center, CITIES[city].zoom); draw(); intro();
+});
+
+// ── Панели
+const panel = html => { closeCard(); $('#panelBody').innerHTML = html; $('#panel').hidden = false; };
+$('.panel-x').onclick = () => { $('#panel').hidden = true; };
+$('#openTips').onclick = () => panel(`<h2>Инструктаж</h2><p class="hint">Из ваших же рилсов</p>
+  ${Object.entries(TIPS).map(([g, list]) => `<section class="day"><h3>${g}</h3><ul class="tips">${list.map(([t, c]) =>
+    `<li><a href="${reelUrl(c)}" target="_blank" rel="noopener">${t}</a></li>`).join('')}</ul></section>`).join('')}`);
+$('#openPlan').onclick = showPlan;
+function showPlan() {
+  const byDay = {};
+  PLACES.forEach(p => { const d = state.plan[p.id]; if (d) (byDay[d] ??= []).push(p); });
+  const days = Object.keys(byDay).sort((a, b) => a - b);
+  panel(`<h2>План</h2><p class="hint">Открой место на карте и выбери день</p>
+    ${days.length ? days.map(d => `<section class="day"><h3>День ${d}</h3><ul>${byDay[d].map(p =>
+      `<li style="--c:${CATS[p.cat].color}"><button data-id="${p.id}" data-city="${p.city}">${svg(CATS[p.cat].icon, 18)} ${esc(p.name)}</button></li>`).join('')}</ul></section>`).join('')
+      : '<p>План пустой. Начните с мест, где горит больше всего звёзд.</p>'}`);
+  $('#panelBody').onclick = e => {
+    const b = e.target.closest('button[data-id]'); if (!b) return;
+    if (b.dataset.city !== city) document.querySelector(`.city button[data-city="${b.dataset.city}"]`).click();
+    $('#panel').hidden = true; map.setView(PLACES.find(p => p.id === b.dataset.id).ll, 15); openCard(b.dataset.id);
+  };
+}
+
+// ── Старт
+function start() {
+  $('#pick').hidden = true; $('#app').hidden = false;
+  $('#who').textContent = me;
+  map.invalidateSize(); map.setView(CITIES[city].center, CITIES[city].zoom);
+  draw(); intro();
+}
+initStore(s => { state = s; draw(); if (openId) openCard(openId); if (!$('#panel').hidden && $('#panelBody h2')?.textContent === 'План') showPlan(); });
+if (me && CREW.includes(me)) start();
