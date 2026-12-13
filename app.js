@@ -55,7 +55,7 @@ function openSeven(ll) {
     <p>Круглосуточный магазин: вода, пиво, снеки, тосты, сим-карты, пополнение баланса.</p>
     <p class="dist">${fromBase(ll)}</p>
     <div class="row links"><button class="go">Проложить маршрут</button></div>`;
-  card.hidden = false; document.body.classList.add('card-open');
+  card.classList.remove('out'); card.hidden = false; document.body.classList.add('card-open');
   card.querySelector('.x').onclick = closeCard;
   card.querySelector('.go').onclick = () => route({ ll });
 }
@@ -92,9 +92,9 @@ function draw() {
           : map.fitBounds(L.latLngBounds(items.map(p => p.ll)), { padding: [90, 90], maxZoom: 18 })).addTo(marks);
     }
     const p = items[0], n = Object.keys(state.votes[p.id] || {}).length;
-    const html = `<div class="mark ${p.approx ? 'approx' : ''} ${n === CREW.length ? 'all' : ''}" style="--c:${CATS[p.cat].color}">${svg(CATS[p.cat].icon)}${n ? stars(n) : ''}</div>`;
+    const html = `<div class="mark ${p.approx ? 'approx' : ''} ${n === CREW.length ? 'all' : ''} ${p.id === openId ? 'on' : ''}" style="--c:${CATS[p.cat].color}">${svg(CATS[p.cat].icon)}${n ? stars(n) : ''}</div>`;
     L.marker(p.ll, { title: p.name, icon: L.divIcon({ className: '', html, iconSize: [44, 44], iconAnchor: [22, 22] }) })
-      .on('click', () => openCard(p.id)).addTo(marks);
+      .on('click', e => { $('.mark.on')?.classList.remove('on'); e.target.getElement().firstChild.classList.add('on'); openCard(p.id); }).addTo(marks);
   });
 }
 
@@ -146,15 +146,20 @@ function openCard(id) {
       <button class="go">Проложить маршрут</button>
       ${p.reel ? `<a href="${reelUrl(p.reel)}" target="_blank" rel="noopener">Открыть рилс</a>` : ''}
     </div>`;
-  card.hidden = false;
+  card.classList.remove('out'); card.hidden = false;
   document.body.classList.add('card-open');
   card.querySelector('.x').onclick = closeCard;
-  card.querySelector('.vote').onclick = () => toggleVote(id, me);
+  card.querySelector('.vote').onclick = () => { openCard.boom = !mine; toggleVote(id, me); };
+  if (openCard.boom) { card.querySelector('.vote').classList.add('boom'); openCard.boom = false; }
   card.querySelector('.days').onclick = e => { const d = +e.target.dataset.d; if (d) setDay(id, d === day ? 0 : d); };
   card.querySelector('.go').onclick = () => route(p);
   card.querySelector(`.days [aria-pressed="true"]`)?.scrollIntoView({ inline: 'center', block: 'nearest' });
 }
-function closeCard() { $('#card').hidden = true; openId = null; document.body.classList.remove('card-open'); }
+function closeCard() {
+  const c = $('#card'); openId = null; document.body.classList.remove('card-open'); $('.mark.on')?.classList.remove('on');
+  if (c.hidden) return;
+  c.classList.add('out'); setTimeout(() => { if (c.classList.contains('out')) { c.hidden = true; c.classList.remove('out'); } }, 180);
+}
 
 // ── Маршрут внутри приложения: геолокация + публичный OSRM.
 // shortcut: демо-сервер OSRM без гарантий и только машина; если упрётся в лимиты — свой ключ (GraphHopper/ORS).
@@ -188,6 +193,7 @@ function route(p) {
 
 // ── Заставка миссии при смене города
 function intro() {
+  $('#map').classList.add('fresh'); setTimeout(() => $('#map').classList.remove('fresh'), 1400);
   if (calm.matches) return;
   const el = $('#intro');
   el.innerHTML = `<b>${CITIES[city].name}</b>`;
