@@ -1,5 +1,5 @@
-// Общие голоса и план. Пока FIREBASE пустой — всё живёт в localStorage этого телефона.
-export const FIREBASE = null; // вставить конфиг нового Firebase-проекта: { apiKey, authDomain, projectId, appId }
+// Общие голоса и план в Firestore (проект tushkanchiki-trip). Без конфига — localStorage этого телефона.
+export const FIREBASE = { apiKey: 'AIzaSyAHhkSNFgq9dgdNzi6TLGJs5oQFetkVHsA', projectId: 'tushkanchiki-trip', authDomain: 'tushkanchiki-trip.firebaseapp.com' };
 
 let state = { votes: {}, plan: {} }; // votes: {placeId: {Миха: true}}, plan: {placeId: dayNumber}
 let listener = () => {};
@@ -7,7 +7,7 @@ let remote = null;
 
 export async function initStore(onChange) {
   listener = onChange;
-  if (!FIREBASE) {
+  if (!FIREBASE || FIREBASE.apiKey.startsWith('ВСТАВЬ')) {
     state = JSON.parse(localStorage.getItem('tush-state') || 'null') || state;
     return listener(state);
   }
