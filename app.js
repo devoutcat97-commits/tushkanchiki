@@ -240,3 +240,4 @@ function start() {
 }
 initStore(s => { state = s; draw(); if (openId) openCard(openId); if (!$('#panel').hidden && $('#panelBody h2')?.textContent === 'План') showPlan(); });
 if (me && CREW.includes(me)) start();
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
