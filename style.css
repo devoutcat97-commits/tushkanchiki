@@ -59,7 +59,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .close-zoom .base span { display: block; }.card .dist { font-weight: 700; }
 .mark.stack { font: 900 17px var(--display); color: var(--night); background: var(--c); border: 3px solid var(--night);
   box-shadow: 4px 4px 0 var(--night), 0 0 22px var(--c); }
-.mark.stack::after { content: ''; position: absolute; inset: -3px; translate: 5px -5px; z-index: -1; border-radius: 50%; background: var(--paper); border: 3px solid var(--night); }
 .mark.all { animation: pulse 1.4s ease-in-out infinite; }
 @keyframes pulse { 50% { box-shadow: 0 0 0 4px rgba(26, 11, 51, .6), 0 0 34px 8px var(--c); } }
 .mark .stars { position: absolute; top: -18px; left: 50%; translate: -50% 0; }
