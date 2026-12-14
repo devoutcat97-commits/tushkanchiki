@@ -254,3 +254,18 @@ button { font: inherit; color: inherit; cursor: pointer; }
   box-shadow: 2px 2px 0 var(--night); transition: transform .1s, box-shadow .1s, background-color .2s; }
 .addr .copy:active { transform: translate(2px, 2px); box-shadow: none; }
 .addr .copy.done { background: var(--teal); }
+/* Добавление места */
+.tool-add { background: var(--sticker); box-shadow: 4px 4px 0 var(--teal); }
+.add { display: grid; gap: 12px; }
+.add label { display: grid; gap: 4px; font: 600 13px var(--display); color: var(--sticker); }
+.add input, .add select, .add textarea { font: 16px var(--body); color: var(--night); background: var(--paper); border: 3px solid var(--night);
+  padding: 10px; min-height: var(--tap); box-shadow: 3px 3px 0 var(--pink); }
+.add .tip { margin: -6px 0 0; font-size: 13px; color: #cbb8ea; }
+.add .tip.ok { color: var(--teal); font-weight: 700; }
+.add .go { min-height: 52px; border: 3px solid var(--night); background: var(--teal); color: var(--night); font: 900 15px var(--display);
+  box-shadow: 4px 4px 0 var(--pink); }
+.add .go:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--pink); }
+.card .by { font-size: 13px; color: #5c4a7a; margin-top: 10px; }
+.card .del { border: 0; background: none; color: #A3115C; text-decoration: underline; padding: 8px 0; font-size: 13px; }
+.picking .leaflet-container { cursor: crosshair; }
+.picking .tools, .picking .cats { opacity: .35; pointer-events: none; }

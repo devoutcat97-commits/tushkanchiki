@@ -34,3 +34,6 @@ const nest = (path, value) => path.reduceRight((acc, k) => ({ [k]: acc }), value
 
 export const toggleVote = (placeId, who) => save(['votes', placeId, who], state.votes[placeId]?.[who] ? undefined : true);
 export const setDay = (placeId, day) => save(['plan', placeId], day || undefined);
+// Места, добавленные бандой вручную: custom: {id: {name, cat, note, ll, link, by}}
+export const addPlace = (id, place) => save(['custom', id], place);
+export const removePlace = id => save(['custom', id], undefined);

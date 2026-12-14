@@ -1,7 +1,7 @@
-import { PLACES, CATS, CITIES, CREW, TIPS, BASE, svg } from './places.js';
-import { SEVEN } from './seven.js';
-import { ADDR } from './addresses.js';
-import { initStore, toggleVote, setDay } from './store.js';
+import { PLACES, CATS, CITIES, CREW, TIPS, BASE, svg } from './places.js?v=12';
+import { SEVEN } from './seven.js?v=12';
+import { ADDR } from './addresses.js?v=12';
+import { initStore, toggleVote, setDay, addPlace, removePlace } from './store.js?v=12';
 
 const $ = s => document.querySelector(s);
 const DAYS = 16; // ~1,5 недели Пхукет + 5 дней Бангкок
@@ -120,7 +120,8 @@ function pickFrom(items) {
 // ── Карточка: досье миссии
 function openCard(id) {
   openId = id;
-  const p = PLACES.find(x => x.id === id), c = CATS[p.cat];
+  const p = PLACES.find(x => x.id === id), c = p && CATS[p.cat];
+  if (!p) return closeCard(); // место удалили, пока карточка была открыта
   const fans = Object.keys(state.votes[id] || {});
   const mine = fans.includes(me);
   const day = state.plan[id] || 0;
@@ -147,7 +148,9 @@ function openCard(id) {
     <div class="row links">
       <button class="go">Проложить маршрут</button>
       ${p.reel ? `<a href="${reelUrl(p.reel)}" target="_blank" rel="noopener">Открыть рилс</a>` : ''}
-    </div>`;
+      ${/^https:\/\//.test(p.link || "") ? `<a href="${esc(p.link)}" target="_blank" rel="noopener">Google Карты</a>` : ''}
+    </div>
+    ${p.custom ? `<p class="by">Добавил ${esc(p.by)} · <button class="del">Удалить место</button></p>` : ''}`;
   card.classList.remove('out'); card.hidden = false;
   document.body.classList.add('card-open');
   card.querySelector('.x').onclick = closeCard;
@@ -157,6 +160,8 @@ function openCard(id) {
   if (openCard.boom) { card.querySelector('.vote').classList.add('boom'); openCard.boom = false; }
   card.querySelector('.days').onclick = e => { const d = +e.target.dataset.d; if (d) setDay(id, d === day ? 0 : d); };
   card.querySelector('.go').onclick = () => route(p);
+  const del = card.querySelector('.del');
+  if (del) del.onclick = () => { if (confirm(`Удалить «${p.name}» с карты у всех?`)) { closeCard(); removePlace(id); } };
   const cp = card.querySelector('.copy');
   if (cp) cp.onclick = async () => {
     const t = cp.previousElementSibling.textContent;
@@ -275,6 +280,58 @@ function start() {
   map.invalidateSize(); map.setView(CITIES[city].center, CITIES[city].zoom);
   draw(); intro();
 }
-initStore(s => { state = s; draw(); if (openId) openCard(openId); if (!$('#panel').hidden && $('#panelBody h2')?.textContent === 'План') showPlan(); });
+const BUILTIN = PLACES.length;
+function syncCustom() {
+  PLACES.length = BUILTIN;
+  for (const [id, c] of Object.entries(state.custom || {}))
+    PLACES.push({ ...c, id, custom: true, city: c.ll[0] > 10 ? 'bangkok' : 'phuket' });
+}
+
+// ── Добавить место своими руками
+// Ссылка Google Карт: координаты из !3d..!4d, @lat,lng или ?q=lat,lng; название из /place/Название/.
+function parseLink(url) {
+  const m = url.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/) || url.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/)
+    || url.match(/[?&](?:q|query|ll|destination)=(-?\d+\.\d+)(?:,|%2C)\s*(-?\d+\.\d+)/);
+  const n = url.match(/\/place\/([^/@?]+)/);
+  return { ll: m ? [+m[1], +m[2]] : null, name: n ? decodeURIComponent(n[1].replace(/\+/g, ' ')) : '' };
+}
+let picking = null;
+$('#addPlace').onclick = () => addForm();
+function addForm(draft = {}) {
+  panel(`<h2>Новое место</h2><p class="hint">Попадёт на карту у всей банды</p>
+    <form class="add">
+      <label>Ссылка из Google Карт<input name="link" inputmode="url" placeholder="https://www.google.com/maps/place/…" value="${esc(draft.link || '')}"></label>
+      <p class="tip">Открой место в Google Картах → «Поделиться» → «Копировать ссылку». Если точку из ссылки не достать, просто тапнешь по карте.</p>
+      <label>Название<input name="name" required maxlength="60" value="${esc(draft.name || '')}"></label>
+      <label>Категория<select name="cat">${Object.entries(CATS).map(([k, c]) => `<option value="${k}" ${draft.cat === k ? 'selected' : ''}>${c.name}</option>`).join('')}</select></label>
+      <label>Зачем туда<textarea name="note" rows="3" maxlength="300" placeholder="Например: лучший пад-тай, советовал бармен">${esc(draft.note || '')}</textarea></label>
+      ${draft.ll ? '<p class="tip ok">Точка на карте выбрана ✓</p>' : ''}
+      <button class="go">${draft.ll ? 'Добавить на карту' : 'Дальше'}</button>
+    </form>`);
+  const f = $('#panelBody form');
+  f.link.oninput = () => { const { name } = parseLink(f.link.value); if (name && !f.name.value) f.name.value = name; };
+  f.onsubmit = e => {
+    e.preventDefault();
+    const d = { link: f.link.value.trim(), name: f.name.value.trim(), cat: f.cat.value, note: f.note.value.trim(), ll: draft.ll };
+    if (!d.name) return;
+    d.ll ||= parseLink(d.link).ll;
+    if (!d.ll) { // ссылка короткая или без координат — ставим точку тапом
+      $('#panel').hidden = true; picking = d; document.body.classList.add('picking');
+      return routeBar(`<span>Тапни по карте там, где «${esc(d.name)}»</span><button class="r-x" aria-label="Отмена">✕</button>`);
+    }
+    const id = 'u' + Date.now().toString(36);
+    addPlace(id, { name: d.name, cat: d.cat, note: d.note || 'Добавлено бандой.', ll: d.ll, link: /^https:\/\//.test(d.link) ? d.link : '', by: me });
+    $('#panel').hidden = true; map.setView(d.ll, Math.max(map.getZoom(), 15));
+    setTimeout(() => openCard(id), 600);
+  };
+}
+map.on('click', e => {
+  if (!picking) return;
+  const d = { ...picking, ll: [+e.latlng.lat.toFixed(6), +e.latlng.lng.toFixed(6)] };
+  picking = null; document.body.classList.remove('picking'); routeBar(''); addForm(d);
+});
+$('#route').addEventListener('click', e => { if (e.target.closest('.r-x') && picking) { picking = null; document.body.classList.remove('picking'); } });
+
+initStore(s => { state = s; syncCustom(); draw(); if (openId) openCard(openId); if (!$('#panel').hidden && $('#panelBody h2')?.textContent === 'План') showPlan(); });
 if (me && CREW.includes(me)) start();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
