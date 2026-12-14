@@ -9,7 +9,7 @@ export const CATS = {
   trip:  { name: 'Экскурсии', color: '#19E3C4', icon: 'M2 15h20l-3 5H5zM12 3v12M12 4l7 9h-7' },
   sight: { name: 'Смотреть',color: '#B98CFF', icon: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z' },
   chill: { name: 'Отходняк',color: '#FF9ED2', icon: 'M12 21V10M12 10C9 6 5 6 3 8M12 10c3-4 7-4 9-2M12 10c-1-4-4-6-7-6M12 10c1-4 4-6 7-6' },
-  weed:  { name: 'Кафе-шопы',color: '#7CFF6B', icon: 'M12 21v-6M12 15c-4 0-8-3-9-7 3 0 6 1 9 4 0-4 1-8 0-10 2 2 3 6 0 10 3-3 6-4 9-4-1 4-5 7-9 7' },
+  weed:  { name: 'Кофе-шопы',color: '#7CFF6B', icon: 'M12 21v-6M12 15c-4 0-8-3-9-7 3 0 6 1 9 4 0-4 1-8 0-10 2 2 3 6 0 10 3-3 6-4 9-4-1 4-5 7-9 7' },
   active:{ name: 'Адреналин',color: '#FF5A3C', icon: 'M13 2 4 14h7l-1 8 9-12h-7z' },
   shop:  { name: 'Шмот',    color: '#FFB23F', icon: 'M8 3 3 6l2 4 2-1v12h10V9l2 1 2-4-5-3a4 4 0 0 1-8 0Z' },
   fish:  { name: 'Рыбалка', color: '#3FE0FF', icon: 'M3 12c3-4 8-5 12-3l4-3v12l-4-3c-4 2-9 1-12-3Zm11-1h.01' },
@@ -72,7 +72,7 @@ export const PLACES = [
   { id: 'simon', city: 'phuket', cat: 'night', name: 'Simon Cabaret', ll: [7.87891, 98.29212], note: 'Знаменитое кабаре-шоу трансвеститов в Патонге.' },
   { id: 'babanest', city: 'phuket', cat: 'night', name: 'Baba Nest (Sri Panwa)', ll: [7.80122, 98.41135], note: 'Руфтоп с видом на 360° на мысе Панва. Бронь на закат обязательна.' },
   { id: 'timber', city: 'phuket', cat: 'night', name: 'Timber Hut', ll: [7.88762, 98.38758], note: 'Бар с живыми кавер-бандами в Пхукет-тауне, туда ходят местные.' },
-  // Кафе-шопы
+  // Кофе-шопы
   { id: 'lokal', city: 'phuket', cat: 'weed', name: 'Lokal Apothecary', ll: [7.89427, 98.29835], g: '4.9 ★ · 329 отз.', note: '180 Rat-U-Thit Rd, Патонг. 10:00–00:00. ' + WEED },
   { id: 'wonka', city: 'phuket', cat: 'weed', name: 'Weedly Wonka', ll: [7.89326, 98.29829], note: '22 Bangla Road, 13:00–03:00. ' + WEED },
   { id: 'puff', city: 'phuket', cat: 'weed', name: 'Puff Puff', ll: [7.8933, 98.2975], approx: true, note: '54/9 Bangla Road, дизайнерский шоп. ' + WEED },
@@ -218,7 +218,7 @@ export const PLACES = [
   { id: 'happitat', city: 'bangkok', cat: 'sight', name: 'Happitat Festie Town', ll: [13.65444, 100.66606], reel: 'DfJiGI9yNaf',
     note: '«Ожившая сказка». Где именно — уточнить.' },
 ];
-// Отзывы и точные координаты из Google поверх ручных данных; у кафе-шопов оставляем предупреждение о законе.
+// Отзывы и точные координаты из Google поверх ручных данных; у кофе-шопов оставляем предупреждение о законе.
 for (const p of PLACES) {
   const r = REVIEWS[p.id]; if (!r) continue;
   if (r.note && p.cat === 'weed') r.note += ' ' + WEED;

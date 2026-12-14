@@ -1,5 +1,6 @@
 import { PLACES, CATS, CITIES, CREW, TIPS, BASE, svg } from './places.js';
 import { SEVEN } from './seven.js';
+import { ADDR } from './addresses.js';
 import { initStore, toggleVote, setDay } from './store.js';
 
 const $ = s => document.querySelector(s);
@@ -133,6 +134,7 @@ function openCard(id) {
     <p>${esc(p.note)}</p>
     ${p.g ? `<p class="dist">Google: ${p.g}</p>` : ''}
     ${p.city === BASE.city ? `<p class="dist">${p.cat === "trip" ? "Добираться на лодке: трансфер от отеля до пирса и катер" : fromBase(p.ll)}</p>` : ''}
+    ${ADDR[p.id] ? `<div class="addr"><span>${esc(p.name)}, ${esc(ADDR[p.id])}</span><button class="copy">Скопировать</button></div>` : ''}
     ${p.approx ? '<p class="warn">Точка примерная — проверь перед поездкой</p>' : ''}
     ${p.pros || p.cons ? `<div class="pc">${p.pros ? `<span><b>Хвалят:</b> ${esc(p.pros)}</span>` : ''}${p.cons ? `<span><b>Жалуются:</b> ${esc(p.cons)}</span>` : ''}</div>` : ''}
     <div class="row">
@@ -155,6 +157,12 @@ function openCard(id) {
   if (openCard.boom) { card.querySelector('.vote').classList.add('boom'); openCard.boom = false; }
   card.querySelector('.days').onclick = e => { const d = +e.target.dataset.d; if (d) setDay(id, d === day ? 0 : d); };
   card.querySelector('.go').onclick = () => route(p);
+  const cp = card.querySelector('.copy');
+  if (cp) cp.onclick = async () => {
+    const t = cp.previousElementSibling.textContent;
+    try { await navigator.clipboard.writeText(t); } catch { const r = document.createRange(); r.selectNodeContents(cp.previousElementSibling); getSelection().removeAllRanges(); getSelection().addRange(r); document.execCommand('copy'); }
+    cp.textContent = 'Скопировано'; cp.classList.add('done'); setTimeout(() => { cp.textContent = 'Скопировать'; cp.classList.remove('done'); }, 1800);
+  };
   card.querySelector(`.days [aria-pressed="true"]`)?.scrollIntoView({ inline: 'center', block: 'nearest' });
 }
 function bigStamp(id) {
@@ -183,16 +191,29 @@ function route(p) {
   navigator.geolocation.getCurrentPosition(async pos => {
     const me = [pos.coords.latitude, pos.coords.longitude];
     try {
-      const r = await fetch(`https://router.project-osrm.org/route/v1/driving/${me[1]},${me[0]};${p.ll[1]},${p.ll[0]}?overview=full&geometries=geojson`).then(r => r.json());
-      const rt = r.routes?.[0];
-      if (!rt || rt.distance > 300000) throw 0; // дальше 300 км — ты ещё не в Таиланде
-      const line = rt.geometry.coordinates.map(([lng, lat]) => [lat, lng]);
-      routeLayer.clearLayers();
-      L.polyline(line, { color: '#1A0B33', weight: 10, opacity: .8 }).addTo(routeLayer);
-      L.polyline(line, { color: CATS[p.cat].color, weight: 5, dashArray: '1 10', lineCap: 'round' }).addTo(routeLayer);
-      L.marker(me, { zIndexOffset: 1000, interactive: false, icon: L.divIcon({ className: '', html: '<div class="you">Ты</div>', iconSize: [44, 44], iconAnchor: [22, 22] }) }).addTo(routeLayer);
-      map.fitBounds(L.latLngBounds(line), { paddingTopLeft: [40, 260], paddingBottomRight: [150, 40] });
-      routeBar(`<b>${esc(p.name)}</b><span>${(rt.distance / 1000).toFixed(1)} км · ~${Math.round(rt.duration / 60)} мин на машине</span>${gmaps}<button class="r-x" aria-label="Убрать маршрут">✕</button>`);
+      // Пешком — отдельный OSRM с профилем foot; машина — демо-сервер OSRM.
+      const get = url => fetch(url).then(r => r.json()).then(r => r.routes?.[0]).catch(() => null);
+      const pts = `${me[1]},${me[0]};${p.ll[1]},${p.ll[0]}?overview=full&geometries=geojson`;
+      const [walk, car] = await Promise.all([
+        get(`https://routing.openstreetmap.de/routed-foot/route/v1/driving/${pts}`),
+        get(`https://router.project-osrm.org/route/v1/driving/${pts}`)]);
+      const ok = rt => rt && rt.distance < 300000; // дальше 300 км — ты ещё не в Таиланде
+      if (!ok(walk) && !ok(car)) throw 0;
+      const min = rt => { const m = Math.round(rt.duration / 60); return m < 60 ? `${m} мин` : `${Math.floor(m / 60)} ч ${m % 60} мин`; };
+      const show = mode => {
+        const rt = mode === 'walk' ? walk : car;
+        const line = rt.geometry.coordinates.map(([lng, lat]) => [lat, lng]);
+        routeLayer.clearLayers();
+        L.polyline(line, { color: '#1A0B33', weight: 10, opacity: .8 }).addTo(routeLayer);
+        L.polyline(line, { color: CATS[p.cat]?.color || '#00A862', weight: 5, dashArray: mode === 'walk' ? '1 10' : '12 8', lineCap: 'round' }).addTo(routeLayer);
+        L.marker(me, { zIndexOffset: 1000, interactive: false, icon: L.divIcon({ className: '', html: '<div class="you">Ты</div>', iconSize: [44, 44], iconAnchor: [22, 22] }) }).addTo(routeLayer);
+        map.fitBounds(L.latLngBounds(line), { paddingTopLeft: [40, 260], paddingBottomRight: [150, 40] });
+        const btn = (m, rt, label) => ok(rt) ? `<button class="mode" data-m="${m}" aria-pressed="${mode === m}">${label} · ${min(rt)}</button>` : '';
+        routeBar(`<b>${esc(p.name || '7-Eleven')}</b><span>${(rt.distance / 1000).toFixed(1)} км</span>
+          <div class="modes">${btn('walk', walk, 'Пешком')}${btn('car', car, 'На машине')}</div>${gmaps}<button class="r-x" aria-label="Убрать маршрут">✕</button>`);
+        $('#route').querySelectorAll('.mode').forEach(b => b.onclick = () => show(b.dataset.m));
+      };
+      show(ok(walk) && walk.distance <= 3000 || !ok(car) ? 'walk' : 'car');
     } catch {
       routeBar(`<span>Отсюда дорогу не построить: ты далеко или туда только по воде.</span>${gmaps}<button class="r-x">✕</button>`);
     }
