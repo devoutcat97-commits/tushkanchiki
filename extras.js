@@ -1,0 +1,247 @@
+// Меню и всё, что в нём: касса, «мы здесь», разговорник, колесо, миссии; плюс «был здесь» и фото в карточке.
+import { put, savePhoto, loadPhoto, deletePhoto } from './store.js?v=14';
+
+let X; // контекст из app.js: { map, $, esc, svg, panel, getState, getMe, getCity, openCard, PLACES, CATS, CREW }
+const ago = t => { const m = Math.round((Date.now() - t) / 60000);
+  return m < 1 ? 'только что' : m < 60 ? `${m} мин назад` : m < 1440 ? `${Math.round(m / 60)} ч назад` : `${Math.round(m / 1440)} дн назад`; };
+const baht = n => Math.round(n).toLocaleString('ru-RU') + ' ฿';
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+
+export function initExtras(ctx) {
+  X = ctx;
+  X.$('#openMenu').onclick = showMenu;
+  mates.addTo(X.map);
+  if (localStorage.getItem('tush-live') === '1') startLive();
+}
+
+// Вызывается на каждое изменение общей базы.
+export function onState() {
+  drawMates();
+  const h = X.$('#panel').hidden ? '' : X.$('#panelBody').dataset.view;
+  if (h === 'kassa') showKassa(); if (h === 'here') showHere(); if (h === 'missions') showMissions();
+}
+
+// ── Меню
+const TILES = [
+  ['plan', 'План', 'По дням'], ['kassa', 'Касса', 'Кто кому должен'], ['here', 'Мы здесь', 'Где банда'],
+  ['wheel', 'Куда сегодня?', 'Крутануть'], ['missions', 'Миссии', 'Ачивки банды'], ['phrases', 'Разговорник', 'Тайский для выживания'],
+  ['tips', 'Лайфхаки', 'Из рилсов']];
+function showMenu() {
+  X.panel(`<h2>Меню</h2><div class="tiles">${TILES.map(([k, t, s]) =>
+    `<button data-k="${k}"><b>${t}</b><small>${s}</small></button>`).join('')}</div>`, 'menu');
+  X.$('#panelBody').onclick = e => {
+    const k = e.target.closest('[data-k]')?.dataset.k; if (!k) return;
+    ({ plan: X.showPlan, tips: X.showTips, kassa: showKassa, here: showHere, wheel: showWheel, missions: showMissions, phrases: showPhrases })[k]();
+  };
+}
+const back = '<button class="back" data-back>← Меню</button>';
+function backHandler(extra) {
+  X.$('#panelBody').onclick = e => { if (e.target.closest('[data-back]')) return showMenu(); extra?.(e); };
+}
+
+// ── Касса: кто платил, сколько, на кого делим; в конце — минимум переводов
+function showKassa() {
+  const st = X.getState(), me = X.getMe(), list = Object.entries(st.kassa || {}).sort((a, b) => b[1].t - a[1].t);
+  const bal = Object.fromEntries(X.CREW.map(n => [n, 0]));
+  let total = 0;
+  for (const [, e] of list) {
+    total += e.amt; bal[e.by] = (bal[e.by] || 0) + e.amt;
+    for (const n of e.split) bal[n] = (bal[n] || 0) - e.amt / e.split.length;
+  }
+  // Должники платят кредиторам, начиная с самых крупных сумм.
+  const debt = Object.entries(bal).filter(([, v]) => v < -1).map(([n, v]) => [n, -v]).sort((a, b) => b[1] - a[1]);
+  const cred = Object.entries(bal).filter(([, v]) => v > 1).sort((a, b) => b[1] - a[1]);
+  const moves = [];
+  for (const d of debt) for (const c of cred) {
+    const x = Math.min(d[1], c[1]); if (x < 1) continue;
+    moves.push(`<li><b>${X.esc(d[0])}</b> → <b>${X.esc(c[0])}</b><span>${baht(x)}</span></li>`); d[1] -= x; c[1] -= x;
+  }
+  X.panel(`${back}<h2>Касса</h2><p class="hint">Всего потрачено ${baht(total)}</p>
+    <form class="add kassa-form">
+      <div class="two"><label>Кто платил<select name="by">${X.CREW.map(n => `<option ${n === me ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
+      <label>Сколько, ฿<input name="amt" type="number" inputmode="decimal" min="1" step="any" required></label></div>
+      <label>За что<input name="what" maxlength="40" placeholder="Такси, ужин, лодка…"></label>
+      <fieldset class="who-split"><legend>Делим на</legend>${X.CREW.map(n =>
+        `<label><input type="checkbox" name="s" value="${n}" checked><span>${n}</span></label>`).join('')}</fieldset>
+      <button class="go">Записать</button>
+    </form>
+    ${moves.length ? `<h3 class="sub">Кто кому переводит</h3><ul class="moves">${moves.join('')}</ul>` : list.length ? '<p class="sub">Все в расчёте 🤝</p>' : ''}
+    ${list.length ? `<h3 class="sub">Траты</h3><ul class="spent">${list.map(([id, e]) =>
+      `<li><div><b>${X.esc(e.what || 'Без названия')}</b><small>${X.esc(e.by)} · на ${e.split.length === X.CREW.length ? 'всех' : e.split.map(X.esc).join(', ')} · ${ago(e.t)}</small></div>
+       <span>${baht(e.amt)}</span><button data-del="${id}" aria-label="Удалить трату">✕</button></li>`).join('')}</ul>` : ''}`, 'kassa');
+  const f = X.$('.kassa-form');
+  f.onsubmit = e => {
+    e.preventDefault();
+    const split = [...f.querySelectorAll('[name=s]:checked')].map(i => i.value), amt = +f.amt.value;
+    if (!split.length || !(amt > 0)) return;
+    put(['kassa', uid()], { by: f.by.value, amt, what: f.what.value.trim(), split, t: Date.now() });
+  };
+  backHandler(e => { const id = e.target.closest('[data-del]')?.dataset.del;
+    if (id && confirm('Удалить эту трату у всех?')) put(['kassa', id], undefined); });
+}
+
+// ── Мы здесь: точки банды на карте
+const mates = L.layerGroup();
+const FRESH = 12 * 3600e3; // старше 12 часов не показываем
+function drawMates() {
+  mates.clearLayers();
+  const me = X.getMe();
+  for (const [n, h] of Object.entries(X.getState().here || {})) {
+    if (!h?.ll || Date.now() - h.t > FRESH) continue;
+    L.marker(h.ll, { zIndexOffset: 950, title: `${n}, ${ago(h.t)}`, icon: L.divIcon({ className: '', iconSize: [40, 40], iconAnchor: [20, 20],
+      html: `<div class="mate ${n === me ? 'self' : ''}"><b>${X.esc(n[0])}</b><span>${X.esc(n)} · ${ago(h.t)}</span></div>` }) }).addTo(mates);
+  }
+}
+let watch = null, lastSent = 0;
+function send(pos) {
+  if (Date.now() - lastSent < 30000) return; // не чаще раза в 30 секунд
+  lastSent = Date.now();
+  put(['here', X.getMe()], { ll: [+pos.coords.latitude.toFixed(5), +pos.coords.longitude.toFixed(5)], t: Date.now() });
+}
+function startLive() {
+  if (!navigator.geolocation || watch !== null) return;
+  watch = navigator.geolocation.watchPosition(send, () => {}, { enableHighAccuracy: true, maximumAge: 20000 });
+}
+function stopLive() { if (watch !== null) navigator.geolocation.clearWatch(watch); watch = null; }
+function showHere() {
+  const st = X.getState(), me = X.getMe(), live = localStorage.getItem('tush-live') === '1';
+  X.panel(`${back}<h2>Мы здесь</h2><p class="hint">Видно, пока сайт открыт у того, кто делится</p>
+    <label class="switch"><input type="checkbox" id="liveSw" ${live ? 'checked' : ''}><span>Показывать меня банде</span></label>
+    <button class="go wide" id="onceBtn">Отметиться один раз</button>
+    <ul class="mates-list">${X.CREW.map(n => { const h = st.here?.[n], fresh = h && Date.now() - h.t < FRESH;
+      return `<li><b>${X.esc(n)}${n === me ? ' (ты)' : ''}</b><span>${fresh ? ago(h.t) : 'не делится'}</span>${fresh ? `<button data-show="${n}">На карте</button>` : ''}</li>`; }).join('')}</ul>
+    ${st.here?.[me] ? '<button class="link" id="hideMe">Убрать мою точку</button>' : ''}`, 'here');
+  X.$('#liveSw').onchange = e => {
+    localStorage.setItem('tush-live', e.target.checked ? '1' : '0');
+    if (e.target.checked) { lastSent = 0; startLive(); } else { stopLive(); put(['here', me], undefined); }
+  };
+  X.$('#onceBtn').onclick = () => navigator.geolocation?.getCurrentPosition(p => { lastSent = 0; send(p); X.$('#onceBtn').textContent = 'Отметился ✓'; },
+    () => alert('Разреши доступ к геопозиции в настройках браузера.'), { enableHighAccuracy: true, timeout: 10000 });
+  backHandler(e => {
+    if (e.target.id === 'hideMe') { localStorage.setItem('tush-live', '0'); stopLive(); put(['here', me], undefined); }
+    const n = e.target.closest('[data-show]')?.dataset.show;
+    if (n) { X.$('#panel').hidden = true; X.map.setView(st.here[n].ll, 17); }
+  });
+}
+
+// ── Разговорник: тап по фразе — показать крупно собеседнику
+const PHRASES = [
+  ['Базовое', [['Здравствуйте', 'สวัสดีครับ', 'сауатди кхрап'], ['Спасибо', 'ขอบคุณครับ', 'кхоп кхун кхрап'],
+    ['Я не понимаю', 'ไม่เข้าใจครับ', 'май кхау джай кхрап'], ['Сколько стоит?', 'ราคาเท่าไหร่ครับ', 'ракха тхау рай кхрап'],
+    ['Дорого. Можно дешевле?', 'แพงไป ลดได้ไหมครับ', 'пхэнг пай, лот дай май кхрап']]],
+  ['Еда', [['Не острое, пожалуйста', 'ไม่เผ็ดครับ', 'май пхет кхрап'], ['Чуть-чуть острое', 'เผ็ดนิดหน่อยครับ', 'пхет нит ной кхрап'],
+    ['Счёт, пожалуйста', 'เช็คบิลครับ', 'чек бин кхрап'], ['Вода без газа', 'น้ำเปล่าครับ', 'нам плау кхрап'],
+    ['Холодное пиво', 'เบียร์เย็นครับ', 'бия йен кхрап'], ['У меня аллергия на арахис', 'ผมแพ้ถั่วลิสงครับ', 'пхом пхэ тхуа лисонг кхрап']]],
+  ['Такси', [['Отвезите в отель', 'ไปโรงแรม My Hotel Phuket ซอยราษฎร์อุทิศ 200 ปี 2 ป่าตอง ครับ', 'пай ронгрэм май хотел пхукет, сой ратсадо-утит 200 пи 2, патонг'],
+    ['Включите счётчик', 'เปิดมิเตอร์ด้วยครับ', 'пыт митэ дуай кхрап'], ['Остановите здесь', 'จอดตรงนี้ครับ', 'джот тронг ни кхрап']]],
+  ['Если плохо', [['Где туалет?', 'ห้องน้ำอยู่ที่ไหนครับ', 'хонг нам ю тхи най кхрап'], ['Где аптека?', 'ร้านขายยาอยู่ที่ไหนครับ', 'ран кхай я ю тхи най кхрап'],
+    ['Вызовите скорую!', 'เรียกรถพยาบาลด้วยครับ', 'рияк рот пхаябан дуай кхрап'], ['Помогите!', 'ช่วยด้วยครับ', 'чуай дуай кхрап']]],
+];
+function showPhrases() {
+  X.panel(`${back}<h2>Разговорник</h2><p class="hint">Тапни фразу — покажешь крупно</p>
+    ${PHRASES.map(([g, list]) => `<section class="day"><h3>${g}</h3><ul class="phrases">${list.map(([ru, th, tr]) =>
+      `<li><button data-th="${X.esc(th)}" data-ru="${X.esc(ru)}"><b>${ru}</b><span lang="th">${th}</span><small>${tr}</small></button></li>`).join('')}</ul></section>`).join('')}`, 'phrases');
+  backHandler(e => {
+    const b = e.target.closest('[data-th]'); if (!b) return;
+    const el = document.createElement('div'); el.className = 'show-phrase';
+    el.innerHTML = `<p lang="th">${X.esc(b.dataset.th)}</p><small>${X.esc(b.dataset.ru)} · тапни, чтобы закрыть</small>`;
+    el.onclick = () => el.remove(); document.body.append(el);
+  });
+}
+
+// ── Куда сегодня: барабан по местам, где кто-то хочет; если таких нет — по всем местам города
+function showWheel() {
+  const st = X.getState(), city = X.getCity();
+  const here = X.PLACES.filter(p => p.city === city);
+  const wanted = here.filter(p => Object.keys(st.votes[p.id] || {}).length);
+  const pool = wanted.length >= 3 ? wanted : here;
+  X.panel(`${back}<h2>Куда сегодня?</h2><p class="hint">${wanted.length >= 3 ? `Из ${pool.length} мест, где кто-то нажал «Хочу»` : 'Пока мало «Хочу» — крутим по всем местам'}</p>
+    <div class="reel"><div class="reel-win"><span id="reelName">???</span></div></div>
+    <button class="go wide" id="spin">Крутануть</button><button class="go wide ghost" id="goThere" hidden>Открыть место</button>`, 'wheel');
+  let pick = null;
+  X.$('#spin').onclick = () => {
+    const btn = X.$('#spin'); btn.disabled = true; X.$('#goThere').hidden = true;
+    const name = X.$('#reelName'); let i = 0, delay = 40;
+    const tick = () => {
+      pick = pool[Math.floor(Math.random() * pool.length)];
+      name.textContent = pick.name; name.style.color = X.CATS[pick.cat].color;
+      name.classList.remove('flick'); void name.offsetWidth; name.classList.add('flick');
+      if (++i < 22) { delay *= 1.12; setTimeout(tick, delay); }
+      else { name.classList.add('win'); btn.disabled = false; btn.textContent = 'Ещё раз'; X.$('#goThere').hidden = false; }
+    };
+    name.classList.remove('win'); tick();
+  };
+  X.$('#goThere').onclick = () => { X.$('#panel').hidden = true; X.map.setView(pick.ll, 16); setTimeout(() => X.openCard(pick.id), 400); };
+  backHandler();
+}
+
+// ── Миссии и ачивки
+const MISSIONS = [
+  ['bug', 'Съесть жука на ночном рынке'], ['sunset', 'Встретить закат на мысе Промтеп'], ['beaches', 'Искупаться на трёх разных пляжах'],
+  ['bangla4', 'Продержаться на Bangla до 4 утра'], ['buddha', 'Добраться до Большого Будды'], ['coco', 'Выпить коктейль прямо из кокоса'],
+  ['tuk', 'Прокатиться на тук-туке'], ['haggle', 'Сторговаться на рынке вдвое'], ['spicy', 'Съесть острое блюдо и не запить'],
+  ['muay', 'Сходить на тайский бокс'], ['massage', 'Пережить тайский массаж'], ['fish', 'Поймать рыбу'],
+  ['durian', 'Попробовать дуриан'], ['thai', 'Сказать «кхоп кхун кхрап» продавцу'], ['gang', 'Общее фото всей банды'],
+];
+const RANKS = [[0, 'Новичок'], [3, 'Турист'], [7, 'Местный'], [11, 'Легенда Пхукета']];
+const rank = n => RANKS.filter(([k]) => n >= k).at(-1)[1];
+function showMissions() {
+  const st = X.getState(), me = X.getMe(), done = st.missions || {};
+  const score = X.CREW.map(n => [n, MISSIONS.filter(([id]) => done[id]?.[n]).length]).sort((a, b) => b[1] - a[1]);
+  X.panel(`${back}<h2>Миссии</h2><p class="hint">Отмечай, что сделал. Ты: ${rank(score.find(s => s[0] === me)?.[1] || 0)}</p>
+    <ol class="board">${score.map(([n, k], i) => `<li class="${n === me ? 'me' : ''}"><span>${i + 1}</span><b>${X.esc(n)}</b><small>${rank(k)}</small><em>${k}/${MISSIONS.length}</em></li>`).join('')}</ol>
+    <ul class="missions">${MISSIONS.map(([id, t]) => { const who = Object.keys(done[id] || {}), mine = who.includes(me);
+      return `<li><button data-m="${id}" aria-pressed="${mine}"><i>${mine ? '✓' : ''}</i><span>${t}${who.length ? `<small>${who.map(X.esc).join(', ')}</small>` : ''}</span></button></li>`; }).join('')}</ul>`, 'missions');
+  backHandler(e => { const id = e.target.closest('[data-m]')?.dataset.m;
+    if (id) put(['missions', id, me], done[id]?.[me] ? undefined : Date.now()); });
+}
+
+// ── Карточка места: «Был здесь» и фото
+export function cardExtras(p) {
+  const st = X.getState(), me = X.getMe(), been = Object.keys(st.been?.[p.id] || {}), ph = Object.entries(st.photos?.[p.id] || {});
+  return `<div class="been-row">
+      <button class="been-btn" aria-pressed="${been.includes(me)}">${been.includes(me) ? 'Был здесь ✓' : 'Был здесь'}</button>
+      <label class="ph-add">+ Фото<input type="file" accept="image/*" hidden></label>
+      ${been.length ? `<small>Были: ${been.map(X.esc).join(', ')}</small>` : ''}
+    </div>
+    ${ph.length ? `<div class="photos">${ph.sort((a, b) => a[1].t - b[1].t).map(([id, m]) => `<button data-ph="${id}" data-by="${X.esc(m.by)}" aria-label="Фото от ${X.esc(m.by)}"></button>`).join('')}</div>` : ''}`;
+}
+export function bindCardExtras(card, p) {
+  const me = X.getMe(), st = X.getState();
+  card.querySelector('.been-btn').onclick = () => put(['been', p.id, me], st.been?.[p.id]?.[me] ? undefined : Date.now());
+  card.querySelector('.ph-add input').onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    const lbl = card.querySelector('.ph-add'); lbl.firstChild.textContent = 'Загружаю…';
+    try {
+      const img = await shrink(f), id = 'ph_' + uid();
+      await savePhoto(id, img);
+      await put(['photos', p.id, id], { by: me, t: Date.now() });
+    } catch (err) { alert('Не получилось загрузить фото: ' + err.message); lbl.firstChild.textContent = '+ Фото'; }
+  };
+  card.querySelectorAll('[data-ph]').forEach(async b => {
+    const src = photoCache[b.dataset.ph] ??= await loadPhoto(b.dataset.ph); if (src) b.style.backgroundImage = `url(${src})`;
+    b.onclick = () => src && viewPhoto(src, b.dataset.ph, b.dataset.by, p.id);
+  });
+}
+const photoCache = {};
+function viewPhoto(src, id, by, placeId) {
+  const el = document.createElement('div'); el.className = 'show-photo';
+  el.innerHTML = `<img src="${src}" alt="Фото от ${X.esc(by)}"><div><small>Фото: ${X.esc(by)}</small><button class="del">Удалить</button></div>`;
+  el.onclick = e => {
+    if (e.target.closest('.del')) {
+      if (!confirm('Удалить фото у всех?')) return;
+      deletePhoto(id); put(['photos', placeId, id], undefined);
+    }
+    el.remove();
+  };
+  document.body.append(el);
+}
+// Сжимаем до 1000 px по длинной стороне и JPEG: документ Firestore не больше 1 МБ.
+async function shrink(file) {
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, 1000 / Math.max(bmp.width, bmp.height));
+  const c = Object.assign(document.createElement('canvas'), { width: Math.round(bmp.width * k), height: Math.round(bmp.height * k) });
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  for (const q of [.75, .6, .45]) { const d = c.toDataURL('image/jpeg', q); if (d.length < 900000) return d; }
+  throw new Error('фото слишком большое');
+}

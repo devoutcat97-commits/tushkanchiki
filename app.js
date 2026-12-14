@@ -1,7 +1,8 @@
-import { PLACES, CATS, CITIES, CREW, TIPS, BASE, svg } from './places.js?v=12';
-import { SEVEN } from './seven.js?v=12';
-import { ADDR } from './addresses.js?v=12';
-import { initStore, toggleVote, setDay, addPlace, removePlace } from './store.js?v=12';
+import { PLACES, CATS, CITIES, CREW, TIPS, BASE, svg } from './places.js?v=14';
+import { SEVEN } from './seven.js?v=14';
+import { ADDR } from './addresses.js?v=14';
+import { initExtras, onState, cardExtras, bindCardExtras } from './extras.js?v=14';
+import { initStore, toggleVote, setDay, addPlace, removePlace } from './store.js?v=14';
 
 const $ = s => document.querySelector(s);
 const DAYS = 16; // ~1,5 недели Пхукет + 5 дней Бангкок
@@ -93,7 +94,7 @@ function draw() {
           : map.fitBounds(L.latLngBounds(items.map(p => p.ll)), { padding: [90, 90], maxZoom: 18 })).addTo(marks);
     }
     const p = items[0], n = Object.keys(state.votes[p.id] || {}).length;
-    const html = `<div class="mark ${p.approx ? 'approx' : ''} ${n === CREW.length ? 'all' : ''} ${p.id === openId ? 'on' : ''}" style="--c:${CATS[p.cat].color}">${svg(CATS[p.cat].icon)}${n ? stars(n) : ''}</div>`;
+    const html = `<div class="mark ${p.approx ? 'approx' : ''} ${n === CREW.length ? 'all' : ''} ${p.id === openId ? 'on' : ''} ${Object.keys(state.been?.[p.id] || {}).length ? 'been' : ''}" style="--c:${CATS[p.cat].color}">${svg(CATS[p.cat].icon)}${n ? stars(n) : ''}</div>`;
     L.marker(p.ll, { title: p.name, icon: L.divIcon({ className: '', html, iconSize: [44, 44], iconAnchor: [22, 22] }) })
       .on('click', e => { $('.mark.on')?.classList.remove('on'); e.target.getElement().firstChild.classList.add('on'); openCard(p.id); }).addTo(marks);
   });
@@ -142,6 +143,7 @@ function openCard(id) {
       <button class="vote" aria-pressed="${mine}">${mine ? 'Я в деле' : 'Хочу'}</button>
       <span class="who-in">${stars(fans.length)} ${fans.length ? esc(fans.join(', ')) : 'Пока никто не вписался'}</span>
     </div>
+    ${cardExtras(p)}
     <p class="days-l">День в плане</p>
     <div class="days" role="group" aria-label="День в плане">${Array.from({ length: DAYS }, (_, i) =>
       `<button data-d="${i + 1}" aria-pressed="${day === i + 1}">${i + 1}</button>`).join('')}</div>
@@ -160,6 +162,7 @@ function openCard(id) {
   if (openCard.boom) { card.querySelector('.vote').classList.add('boom'); openCard.boom = false; }
   card.querySelector('.days').onclick = e => { const d = +e.target.dataset.d; if (d) setDay(id, d === day ? 0 : d); };
   card.querySelector('.go').onclick = () => route(p);
+  bindCardExtras(card, p);
   const del = card.querySelector('.del');
   if (del) del.onclick = () => { if (confirm(`Удалить «${p.name}» с карты у всех?`)) { closeCard(); removePlace(id); } };
   const cp = card.querySelector('.copy');
@@ -252,21 +255,22 @@ document.querySelectorAll('.city button').forEach(b => b.onclick = () => {
 });
 
 // ── Панели
-const panel = html => { closeCard(); $('#panelBody').innerHTML = html; $('#panel').hidden = false; };
+const panel = (html, view = '') => { closeCard(); const b = $('#panelBody'); b.innerHTML = html; b.dataset.view = view; b.onclick = null; $('#panel').hidden = false; b.parentElement.scrollTop = 0; };
 $('.panel-x').onclick = () => { $('#panel').hidden = true; };
-$('#openTips').onclick = () => panel(`<h2>Инструктаж</h2><p class="hint">Из ваших же рилсов</p>
+const showTips = () => { panel(`<button class="back" data-back>← Меню</button><h2>Инструктаж</h2><p class="hint">Из ваших же рилсов</p>
   ${Object.entries(TIPS).map(([g, list]) => `<section class="day"><h3>${g}</h3><ul class="tips">${list.map(([t, c]) =>
-    `<li><a href="${reelUrl(c)}" target="_blank" rel="noopener">${t}</a></li>`).join('')}</ul></section>`).join('')}`);
-$('#openPlan').onclick = showPlan;
+    `<li><a href="${reelUrl(c)}" target="_blank" rel="noopener">${t}</a></li>`).join('')}</ul></section>`).join('')}`, 'tips');
+  $('#panelBody').onclick = e => { if (e.target.closest('[data-back]')) $('#openMenu').click(); }; };
 function showPlan() {
   const byDay = {};
   PLACES.forEach(p => { const d = state.plan[p.id]; if (d) (byDay[d] ??= []).push(p); });
   const days = Object.keys(byDay).sort((a, b) => a - b);
-  panel(`<h2>План</h2><p class="hint">Открой место на карте и выбери день</p>
+  panel(`<button class="back" data-back>← Меню</button><h2>План</h2><p class="hint">Открой место на карте и выбери день</p>
     ${days.length ? days.map(d => `<section class="day"><h3>День ${d}</h3><ul>${byDay[d].map(p =>
       `<li style="--c:${CATS[p.cat].color}"><button data-id="${p.id}" data-city="${p.city}">${svg(CATS[p.cat].icon, 18)} ${esc(p.name)}</button></li>`).join('')}</ul></section>`).join('')
-      : '<p>План пустой. Начните с мест, где горит больше всего звёзд.</p>'}`);
+      : '<p>План пустой. Начните с мест, где горит больше всего звёзд.</p>'}`, 'plan');
   $('#panelBody').onclick = e => {
+    if (e.target.closest('[data-back]')) return $('#openMenu').click();
     const b = e.target.closest('button[data-id]'); if (!b) return;
     if (b.dataset.city !== city) document.querySelector(`.city button[data-city="${b.dataset.city}"]`).click();
     $('#panel').hidden = true; map.setView(PLACES.find(p => p.id === b.dataset.id).ll, 15); openCard(b.dataset.id);
@@ -332,6 +336,8 @@ map.on('click', e => {
 });
 $('#route').addEventListener('click', e => { if (e.target.closest('.r-x') && picking) { picking = null; document.body.classList.remove('picking'); } });
 
-initStore(s => { state = s; syncCustom(); draw(); if (openId) openCard(openId); if (!$('#panel').hidden && $('#panelBody h2')?.textContent === 'План') showPlan(); });
+initExtras({ map, $, esc, svg, panel, showPlan, showTips, openCard, PLACES, CATS, CREW,
+  getState: () => state, getMe: () => me, getCity: () => city });
+initStore(s => { state = s; syncCustom(); draw(); if (openId) openCard(openId); if (!$('#panel').hidden && $('#panelBody').dataset.view === 'plan') showPlan(); onState(); });
 if (me && CREW.includes(me)) start();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');

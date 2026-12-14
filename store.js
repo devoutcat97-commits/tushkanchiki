@@ -15,7 +15,7 @@ export async function initStore(onChange) {
   const { initializeApp } = await import(`https://www.gstatic.com/firebasejs/${v}/firebase-app.js`);
   const fs = await import(`https://www.gstatic.com/firebasejs/${v}/firebase-firestore.js`);
   const ref = fs.doc(fs.getFirestore(initializeApp(FIREBASE)), 'trip', 'main');
-  remote = { ref, fs };
+  remote = { ref, fs, db: fs.getFirestore() };
   fs.onSnapshot(ref, snap => { state = { votes: {}, plan: {}, ...snap.data() }; listener(state); });
 }
 
@@ -37,3 +37,18 @@ export const setDay = (placeId, day) => save(['plan', placeId], day || undefined
 // Места, добавленные бандой вручную: custom: {id: {name, cat, note, ll, link, by}}
 export const addPlace = (id, place) => save(['custom', id], place);
 export const removePlace = id => save(['custom', id], undefined);
+// Любое поле общего документа: касса, «мы здесь», «был здесь», миссии.
+export const put = (path, value) => save(path, value);
+
+// Фото лежат отдельными документами trip/ph_*, в main только их список (документ Firestore ≤ 1 МБ).
+export async function savePhoto(photoId, img) {
+  if (!remote) throw new Error('Фото работают только с общей базой');
+  const { fs, db } = remote;
+  await fs.setDoc(fs.doc(db, 'trip', photoId), { img });
+}
+export async function loadPhoto(photoId) {
+  if (!remote) return null;
+  const { fs, db } = remote;
+  return (await fs.getDoc(fs.doc(db, 'trip', photoId))).data()?.img || null;
+}
+export const deletePhoto = async photoId => { if (remote) await remote.fs.deleteDoc(remote.fs.doc(remote.db, 'trip', photoId)); };
