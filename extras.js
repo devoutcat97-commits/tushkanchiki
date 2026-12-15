@@ -1,5 +1,5 @@
 // Меню и всё, что в нём: касса, «мы здесь», разговорник, колесо, миссии; плюс «был здесь» и фото в карточке.
-import { put, savePhoto, loadPhoto, deletePhoto } from './store.js?v=16';
+import { put, savePhoto, loadPhoto, deletePhoto } from './store.js?v=17';
 
 let X; // контекст из app.js: { map, $, esc, svg, panel, getState, getMe, getCity, openCard, PLACES, CATS, CREW }
 const ago = t => { const m = Math.round((Date.now() - t) / 60000);
@@ -9,6 +9,7 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 
 export function initExtras(ctx) {
   X = ctx;
+  trails.addTo(X.map);
   X.$('#openMenu').onclick = showMenu;
   mates.addTo(X.map);
   if (localStorage.getItem('tush-live') === '1') startLive();
@@ -17,8 +18,10 @@ export function initExtras(ctx) {
 // Вызывается на каждое изменение общей базы.
 export function onState() {
   drawMates(); badge();
+  if (!onState.started) { onState.started = true; loadTrails(); setInterval(loadTrails, 60000); } // после подключения к базе
   if (!X.$('#panel').hidden && X.$('#panelBody').dataset.view === 'menu') showMenu();
   const h = X.$('#panel').hidden ? '' : X.$('#panelBody').dataset.view;
+  if (h === 'drinks') showDrinks(); if (h === 'paper') showPaper();
   if (h === 'kassa') showKassa(); if (h === 'here') showHere(); if (h === 'missions') showMissions();
 }
 
@@ -26,6 +29,7 @@ export function onState() {
 const TILES = [
   ['plan', 'План', 'По дням'], ['kassa', 'Касса', 'Кто кому должен'], ['here', 'Мы здесь', 'Где банда'],
   ['wheel', 'Куда сегодня?', 'Крутануть'], ['missions', 'Миссии', 'Ачивки банды'], ['phrases', 'Разговорник', 'Тайский для выживания'],
+  ['drinks', 'Счётчик', 'Сколько выпито'], ['paper', 'Газета дня', 'Первая полоса'],
   ['tips', 'Лайфхаки', 'Из рилсов'], ['near', 'Рядом', 'Что поблизости']];
 // Что нового от других: самое свежее время по разделу (свои действия не считаем)
 function fresh() {
@@ -46,6 +50,8 @@ function live(k) {
     return Math.abs(v) < 1 ? (Object.keys(st.kassa || {}).length ? 'Ты в расчёте' : 'Кто кому должен') : v < 0 ? `Ты должен ${baht(-v)}` : `Тебе должны ${baht(v)}`; }
   if (k === 'missions') { const n = MISSIONS.filter(([id]) => st.missions?.[id]?.[me]).length; return `${n}/${MISSIONS.length} · ${rank(n)}`; }
   if (k === 'here') { const n = Object.entries(st.here || {}).filter(([, h]) => h?.t && Date.now() - h.t < FRESH).length; return n ? `${n} на карте` : 'Никто не делится'; }
+  if (k === 'drinks') { const d = st.drinks?.[me]?.[today()] || {}, n = Object.entries(d).filter(([k]) => k !== 'water').reduce((s, [, v]) => s + v, 0);
+    return n ? `Сегодня у тебя: ${n}` : 'Сколько выпито'; }
   if (k === 'plan') { const n = Object.keys(st.plan || {}).length; return n ? `${n} в плане` : 'По дням'; }
   return TILES.find(t => t[0] === k)[2];
 }
@@ -65,7 +71,7 @@ function showMenu() {
     const k = e.target.closest('[data-k]')?.dataset.k; if (!k) return;
     markSeen(k); badge();
     if (k === 'near') { X.$('#panel').hidden = true; return X.openFind(); }
-    ({ plan: X.showPlan, tips: X.showTips, kassa: showKassa, here: showHere, wheel: showWheel, missions: showMissions, phrases: showPhrases })[k]();
+    ({ plan: X.showPlan, tips: X.showTips, kassa: showKassa, here: showHere, wheel: showWheel, missions: showMissions, phrases: showPhrases, drinks: showDrinks, paper: showPaper })[k]();
   };
 }
 const back = '<button class="back" data-back>← Меню</button>';
@@ -132,7 +138,9 @@ let watch = null, lastSent = 0;
 function send(pos) {
   if (Date.now() - lastSent < 30000) return; // не чаще раза в 30 секунд
   lastSent = Date.now();
-  put(['here', X.getMe()], { ll: [+pos.coords.latitude.toFixed(5), +pos.coords.longitude.toFixed(5)], t: Date.now() });
+  const ll = [+pos.coords.latitude.toFixed(5), +pos.coords.longitude.toFixed(5)];
+  put(['here', X.getMe()], { ll, t: Date.now() });
+  addTrail(ll);
 }
 function startLive() {
   if (!navigator.geolocation || watch !== null) return;
@@ -224,11 +232,20 @@ const rank = n => RANKS.filter(([k]) => n >= k).at(-1)[1];
 function showMissions() {
   const st = X.getState(), me = X.getMe(), done = st.missions || {};
   const score = X.CREW.map(n => [n, MISSIONS.filter(([id]) => done[id]?.[n]).length]).sort((a, b) => b[1] - a[1]);
+  const sec = secretOf(me), secDone = st.secret?.[today()]?.[me], open = revealed();
   X.panel(`${back}<h2>Миссии</h2><p class="hint">Отмечай, что сделал. Ты: ${rank(score.find(s => s[0] === me)?.[1] || 0)}</p>
+    <section class="secret"><h3>Тайная миссия на сегодня</h3><p>${X.esc(sec)}</p>
+      <small>Видишь только ты. Задания всей банды вскроются после 21:00</small>
+      <button class="go wide ${secDone ? 'ghost' : ''}" data-sec>${secDone ? 'Выполнено ✓' : 'Выполнил'}</button></section>
+    ${open ? `<h3 class="sub">Вскрытие</h3><ul class="spent">${X.CREW.filter(n => n !== me).map(n =>
+      `<li><div><b>${X.esc(n)} ${st.secret?.[today()]?.[n] ? '✓' : '✗'}</b><small>${X.esc(secretOf(n))}</small></div></li>`).join('')}</ul>` : ''}
     <ol class="board">${score.map(([n, k], i) => `<li class="${n === me ? 'me' : ''}"><span>${i + 1}</span><b>${X.esc(n)}</b><small>${rank(k)}</small><em>${k}/${MISSIONS.length}</em></li>`).join('')}</ol>
     <ul class="missions">${MISSIONS.map(([id, t]) => { const who = Object.keys(done[id] || {}), mine = who.includes(me);
       return `<li><button data-m="${id}" aria-pressed="${mine}"><i>${mine ? '✓' : ''}</i><span>${t}${who.length ? `<small>${who.map(X.esc).join(', ')}</small>` : ''}</span></button></li>`; }).join('')}</ul>`, 'missions');
-  backHandler(e => { const id = e.target.closest('[data-m]')?.dataset.m;
+  backHandler(e => {
+    if (e.target.closest('[data-sec]')) { put(['secret', today(), me], secDone ? undefined : Date.now());
+      return X.toast(secDone ? 'Отметка снята' : 'Тайная миссия выполнена. Тссс', null, !secDone); }
+    const id = e.target.closest('[data-m]')?.dataset.m;
     if (!id) return; const off = done[id]?.[me];
     put(['missions', id, me], off ? undefined : Date.now()); X.toast(off ? 'Отметка снята' : 'Миссия выполнена!', null, !off); });
 }
@@ -284,4 +301,115 @@ async function shrink(file) {
   c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
   for (const q of [.75, .6, .45]) { const d = c.toDataURL('image/jpeg', q); if (d.length < 900000) return d; }
   throw new Error('фото слишком большое');
+}
+
+// ── Общий день: местная дата телефона
+const today = () => new Date().toLocaleDateString('sv').replaceAll('-', '');
+const TRIP0 = new Date(2027, 0, 25); // первый день на Пхукете
+const tripDay = () => Math.max(1, Math.floor((Date.now() - TRIP0) / 864e5) + 1);
+
+// ── Счётчик выпитого: общий рейтинг за всю поездку
+const DRINKS = [['beer', 'Пиво', '🍺'], ['cocktail', 'Коктейль', '🍹'], ['shot', 'Шот', '🥃'], ['bucket', 'Ведёрко', '🪣'], ['water', 'Вода', '💧']];
+const total = (n, kind) => Object.values(X.getState().drinks?.[n] || {}).reduce((s, d) => s + (kind ? d[kind] || 0 : Object.entries(d).filter(([k]) => k !== 'water').reduce((a, [, v]) => a + v, 0)), 0);
+function showDrinks() {
+  const st = X.getState(), me = X.getMe(), day = st.drinks?.[me]?.[today()] || {};
+  const board = X.CREW.map(n => [n, total(n)]).sort((a, b) => b[1] - a[1]);
+  X.panel(`${back}<h2>Счётчик</h2><p class="hint">Тапни, когда выпил. Минус — если промахнулся</p>
+    <div class="drinks">${DRINKS.map(([k, t, e]) => `<div class="drink"><button data-d="${k}" aria-label="Плюс ${t}"><span>${e}</span><b>${t}</b><em>${day[k] || 0}</em></button>
+      <button class="minus" data-m="${k}" aria-label="Минус ${t}" ${day[k] ? '' : 'disabled'}>−</button></div>`).join('')}</div>
+    <h3 class="sub">Рейтинг за поездку</h3>
+    <ol class="board">${board.map(([n, k], i) => `<li class="${n === me ? 'me' : ''}"><span>${i + 1}</span><b>${X.esc(n)}</b>
+      <small>${DRINKS.slice(0, 4).map(([d, , e]) => total(n, d) ? `${e}${total(n, d)}` : '').join(' ')}</small><em>${k}</em></li>`).join('')}</ol>
+    <p class="hint small">Вода в рейтинг не идёт, но за неё уважение: ${board.map(([n]) => `${X.esc(n)} ${total(n, 'water')}`).join(' · ')}</p>`, 'drinks');
+  backHandler(e => {
+    const plus = e.target.closest('[data-d]')?.dataset.d, minus = e.target.closest('[data-m]')?.dataset.m, k = plus || minus;
+    if (!k) return; const v = (day[k] || 0) + (plus ? 1 : -1);
+    put(['drinks', me, today(), k], v > 0 ? v : undefined);
+    if (plus) { e.target.closest('.drink').classList.remove('bump'); void e.target.offsetWidth; e.target.closest('.drink').classList.add('bump'); navigator.vibrate?.(15); }
+  });
+}
+
+// ── Пройденный путь: точки «Мы здесь», раз в 40 м. Хранятся отдельными документами, чтобы не раздувать общий.
+const trails = L.layerGroup(), COLORS = ['#FF2E88', '#19E3C4', '#FFE14D', '#FF8A1F', '#B98CFF'];
+const trailId = (n, d = today()) => `ph_trl${X.CREW.indexOf(n)}d${d}`;
+let myTrail = null, trailData = {};
+async function loadTrails() {
+  await Promise.all(X.CREW.map(async n => { const s = await loadPhoto(trailId(n)).catch(() => null); trailData[n] = s ? JSON.parse(s) : []; }));
+  if (myTrail === null) myTrail = trailData[X.getMe()] || [];
+  drawTrails();
+}
+function addTrail(ll) {
+  if (myTrail === null) return;
+  const last = myTrail.at(-1);
+  if (last && X.map.distance(last, ll) < 40) return;
+  myTrail.push(ll); trailData[X.getMe()] = myTrail;
+  savePhoto(trailId(X.getMe()), JSON.stringify(myTrail)).catch(() => {});
+  drawTrails();
+}
+const km = pts => pts.reduce((s, p, i) => i ? s + X.map.distance(pts[i - 1], p) : 0, 0) / 1000;
+function drawTrails() {
+  trails.clearLayers();
+  X.CREW.forEach((n, i) => { const pts = trailData[n]; if (!pts || pts.length < 2) return;
+    L.polyline(pts, { color: COLORS[i], weight: 10, opacity: .18, interactive: false }).addTo(trails);
+    L.polyline(pts, { color: COLORS[i], weight: 3, opacity: .85, dashArray: '2 7', lineCap: 'round', interactive: false })
+      .bindTooltip(`${n}: ${km(pts).toFixed(1)} км сегодня`, { sticky: true }).addTo(trails); });
+}
+
+// ── Тайные миссии: каждому по одной в день, у всех разные. Раздаются детерминированно по дате.
+const SECRETS = [
+  'Убедить компанию иностранцев, что вы русский бойз-бэнд, и раздать автографы',
+  'Получить в баре бесплатный шот, ничего не заказывая',
+  'Выпить шот без рук на спор с барменом',
+  'Сфоткаться с людьми из 5 разных стран за вечер',
+  'Выдать себя иностранцу за кого-то другого и продержаться 15 минут',
+  'Заказать на всю банду самый мерзкий шот без спроса',
+  'Сделать тату хной там, где придётся объяснять дома',
+  'Уговорить ледибоя-зазывалу на медленный танец или фото у неё на руках',
+  'Прыгнуть в бассейн в одежде',
+  'Сыграть в бильярд на шот с незнакомцем и выиграть',
+  'Весь вечер называть Егиша «шеф» и добиться, чтобы официант тоже так его назвал',
+  'Незаметно сделать с каждым из банды фото, где у него дурацкое лицо',
+  'Убедить кого-то из банды в тайском законе, которого не существует, и чтобы он его соблюдал',
+  'Подложить другу нелепую вещь, чтобы он таскал её весь день, не заметив',
+  'Весь ужин повторять последнее слово за одним человеком. Заметит до десерта — провал',
+  'Заставить друга заказать самое странное блюдо в меню — твой выбор',
+];
+const hash = s => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+function secretOf(n) {
+  const order = SECRETS.map((s, i) => [hash(today() + s), i]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+  return SECRETS[order[X.CREW.indexOf(n) % order.length]];
+}
+const revealed = () => new Date().getHours() >= 21;
+
+// ── Газета дня: первая полоса из реальных цифр
+async function showPaper() {
+  const st = X.getState(), d = today(), me = X.getMe();
+  const drunk = n => Object.entries(st.drinks?.[n]?.[d] || {}).filter(([k]) => k !== 'water').reduce((s, [, v]) => s + v, 0);
+  const shots = n => st.drinks?.[n]?.[d]?.shot || 0;
+  const lead = [...X.CREW].sort((a, b) => shots(b) - shots(a) || drunk(b) - drunk(a))[0];
+  const sumDrunk = X.CREW.reduce((s, n) => s + drunk(n), 0), sumKm = X.CREW.reduce((s, n) => s + km(trailData[n] || []), 0);
+  const start = new Date(); start.setHours(0, 0, 0, 0);
+  const been = X.PLACES.filter(p => Object.values(st.been?.[p.id] || {}).some(t => t >= +start));
+  const heads = [['Патонг не спал', `Пятеро, ${sumKm.toFixed(1)} км, ${sumDrunk} порций. Свидетели молчат`],
+    [`День ${tripDay()}. Без комментариев`, 'Редакция получила материалы, но публиковать их не решилась'],
+    ['Полиция Пхукета просит не беспокоиться', 'Ситуация под контролем. Чьим — уточняется'],
+    ['Ущерб подсчитывается', `Предварительно: ${sumDrunk} порций и ${been.length} мест`],
+    [`Источники: это был ${lead}`, `${lead} от комментариев отказался`],
+    ['Пятеро вошли. Пятеро вышли. Почти', 'Подробности — в следующем номере']];
+  if (!shots(lead) && !drunk(lead)) heads.splice(4, 1); // «это был …» — только если есть кого обвинить
+  const [h, sub] = heads[hash(d) % heads.length];
+  const ph = Object.entries(st.photos || {}).flatMap(([pid, m]) => Object.entries(m).map(([id, x]) => ({ id, pid, ...x }))).filter(x => x.t >= +start).sort((a, b) => b.t - a.t)[0];
+  X.panel(`${back}<article class="paper">
+    <header><b>Тушканчик Таймс</b><small>${new Date().toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })} · Выпуск №${tripDay()}</small></header>
+    <h2>${X.esc(h)}</h2><p class="lead">${X.esc(sub)}</p>
+    <figure class="ph">${ph ? `<img alt="Фото дня" id="paperImg"><figcaption>Фото: ${X.esc(ph.by)} · ${X.esc(X.PLACES.find(p => p.id === ph.pid)?.name || '')}</figcaption>` : '<div class="noph">Фото дня нет. Редакция ждёт снимки через «+ Фото» в карточке места</div>'}</figure>
+    <div class="cols">
+      <section><h3>Сводка</h3>${X.CREW.map(n => `<p><b>${X.esc(n)}</b> — ${drunk(n)} порц., ${km(trailData[n] || []).toFixed(1)} км</p>`).join('')}</section>
+      <section><h3>Где замечены</h3>${been.length ? been.map(p => `<p>${X.esc(p.name)}</p>`).join('') : '<p>Местонахождение банды не установлено</p>'}</section>
+    </div>
+    ${revealed() ? `<section class="crime"><h3>Криминальная хроника</h3>${X.CREW.map(n => `<p><b>${X.esc(n)}</b>: ${X.esc(secretOf(n))} — ${st.secret?.[d]?.[n] ? 'выполнено' : 'провалено'}</p>`).join('')}</section>`
+      : '<section class="crime"><h3>Криминальная хроника</h3><p>Материалы засекречены до 21:00</p></section>'}
+    <p class="fine">Сделай скриншот и кинь в чат</p></article>`, 'paper');
+  backHandler();
+  if (ph) { const src = await loadPhoto(ph.id); const img = X.$('#paperImg'); if (img && src) img.src = src; }
 }

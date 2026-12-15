@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;900&family=Caveat:wght@700&family=Rubik:wght@400;500;700&display=swap">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="style.css?v=16">
+<link rel="stylesheet" href="style.css?v=17">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -32,6 +32,7 @@
 
 <main id="app" hidden>
   <div id="map" class="map" aria-label="Карта мест"></div>
+  <div id="skel" class="skel" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><b>Загружаю карту банды…</b></div>
 
   <header class="hud">
     <div class="stamp">Тушканчики<small>в Таиланде</small></div>
@@ -68,6 +69,6 @@
 </main>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script type="module" src="app.js?v=16"></script>
+<script type="module" src="app.js?v=17"></script>
 </body>
 </html>

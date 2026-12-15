@@ -476,9 +476,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
 /* Шапка-радар */
 .hud::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: 2px; height: 2px; pointer-events: none;
   background: linear-gradient(90deg, transparent, var(--teal) 20%, var(--pink) 80%, transparent); opacity: .7; }
-.hud::before { content: ''; position: absolute; bottom: 1px; height: 4px; width: 60px; left: 0; pointer-events: none; border-radius: 2px;
-  background: var(--paper); box-shadow: 0 0 12px var(--teal), 0 0 4px #fff; animation: sweep 4s ease-in-out infinite; opacity: .8; }
-@keyframes sweep { 0%, 100% { translate: 12px 0; } 50% { translate: calc(100vw - 72px) 0; } }
 .city button[aria-selected="true"] { box-shadow: inset 0 -4px 0 var(--night); text-shadow: 0 0 1px var(--night); }
 .city { box-shadow: 4px 4px 0 var(--night), 0 0 22px rgba(25, 227, 196, .45); }
 
@@ -490,3 +487,73 @@ button { font: inherit; color: inherit; cursor: pointer; }
   .who { font-size: 10.5px; padding: 0 7px; }
 }
 .links .share { min-height: var(--tap); border: 2px solid var(--night); background: transparent; color: var(--night); font: 700 13px var(--display); padding: 0 12px; }
+
+/* ══ Порция: счётчик, газета, тайные миссии, навигатор, таксист, кластеры, кольца, скелетон ══ */
+.mark.stack { background: radial-gradient(circle, var(--night) 0 56%, transparent 57%), var(--ring, var(--c)); color: var(--paper); border-color: var(--night); }
+
+.walk-ring { stroke: var(--paper); stroke-width: 1; stroke-dasharray: 3 7; opacity: .28; }
+.walk-t { display: block; translate: -50% -50%; white-space: nowrap; font: 500 10px var(--body); color: var(--paper); opacity: .45; }
+
+.skel { position: fixed; inset: 0; z-index: 499; pointer-events: none; display: grid; place-items: center; }
+.skel i { position: absolute; width: 30px; height: 30px; border-radius: 50%; border: 3px solid var(--teal); opacity: .5; animation: skel 1.2s ease-in-out infinite; }
+.skel i:nth-child(1) { left: 30%; top: 35%; } .skel i:nth-child(2) { left: 55%; top: 42%; animation-delay: .15s; border-color: var(--pink); }
+.skel i:nth-child(3) { left: 40%; top: 55%; animation-delay: .3s; border-color: var(--sticker); } .skel i:nth-child(4) { left: 62%; top: 60%; animation-delay: .45s; }
+.skel i:nth-child(5) { left: 25%; top: 66%; animation-delay: .6s; border-color: var(--pink); } .skel i:nth-child(6) { left: 50%; top: 72%; animation-delay: .75s; }
+.skel i:nth-child(7) { left: 70%; top: 30%; animation-delay: .9s; border-color: var(--sticker); }
+.skel b { position: absolute; bottom: 30%; font: 700 22px var(--hand); color: var(--sticker); }
+@keyframes skel { 50% { transform: scale(1.3); opacity: 1; } }
+
+.days button.stick { animation: stick .45s var(--spring); }
+@keyframes stick { 0% { transform: scale(1.6) rotate(-12deg); } 100% { transform: none; } }
+
+.card .taxi { display: block; width: 100%; margin-top: 8px; min-height: var(--tap); border: 3px solid var(--night); background: var(--sticker);
+  font: 900 13px var(--display); box-shadow: 3px 3px 0 var(--night); }
+.taxi-big { background: var(--sticker); }
+.taxi-big p { font: 900 clamp(28px, 8vw, 52px)/1.15 var(--display); }
+.taxi-big .ad { font: 700 clamp(22px, 6vw, 36px)/1.25 var(--body); }
+.taxi-big a { color: var(--night); font-weight: 700; min-height: var(--tap); display: inline-flex; align-items: center; justify-content: center; }
+
+/* Навигатор */
+.route .nav-go { min-height: var(--tap); border: 3px solid var(--night); background: var(--pink); color: var(--paper); font: 900 14px var(--display); padding: 0 18px; box-shadow: 3px 3px 0 var(--night); }
+.nav-turn { display: flex; align-items: center; gap: 12px; width: 100%; }
+.nav-turn i { flex: none; width: 56px; height: 56px; display: grid; place-items: center; font: 900 34px var(--body); font-style: normal; background: var(--night); color: var(--teal); }
+.nav-turn em { display: block; font: 900 22px var(--display); font-style: normal; }
+.nav-turn b { font: 500 16px var(--body); width: auto; }
+.nav-rest { font-weight: 700; color: #5c4a7a; }
+.navigating .tools, .navigating .cats { display: none; }
+
+/* Счётчик */
+.drinks { display: grid; gap: 10px; margin-top: 8px; }
+.drink { display: flex; gap: 8px; }
+.drink > button:first-child { flex: 1; display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 0 14px; border: 3px solid var(--night);
+  background: var(--paper) var(--grain); color: var(--night); box-shadow: 4px 4px 0 var(--teal); text-align: left; }
+.drink:nth-child(2) > button:first-child { box-shadow: 4px 4px 0 var(--pink); } .drink:nth-child(3) > button:first-child { box-shadow: 4px 4px 0 var(--sticker); }
+.drink > button:first-child:active { transform: translate(3px, 3px); box-shadow: 1px 1px 0 var(--night); }
+.drink span { font-size: 28px; } .drink b { font: 900 15px var(--display); } .drink em { margin-left: auto; font: 900 26px var(--display); font-style: normal; }
+.drink .minus { width: 52px; border: 2px solid #6b5a8a; background: none; color: var(--paper); font-size: 24px; }
+.drink .minus:disabled { opacity: .3; }
+.drink.bump em { animation: ping .35s var(--spring); }
+.hint.small { font-size: 17px; margin-top: 12px; }
+
+/* Тайная миссия */
+.secret { margin: 4px 0 16px; padding: 14px; border: 3px dashed var(--pink); background: rgba(255, 46, 136, .08); }
+.secret h3 { margin: 0 0 6px; font: 700 22px var(--hand); color: var(--pink); }
+.secret p { margin: 0 0 6px; font-weight: 500; font-size: 17px; }
+.secret small { color: #b9a6d6; }
+
+/* Газета дня */
+.paper { background: #f1ead6 var(--grain); color: #1b1b1b; padding: 16px 14px 18px; margin-top: 10px; font-family: Georgia, 'Times New Roman', serif; box-shadow: 6px 6px 0 var(--pink); }
+.paper header { text-align: center; border-bottom: 3px double #1b1b1b; padding-bottom: 6px; }
+.paper header b { display: block; font: 900 30px/1 Georgia, serif; letter-spacing: -.5px; font-style: italic; }
+.paper header small { font-size: 12px; }
+.paper h2 { font: 900 30px/1.05 Georgia, serif; margin: 12px 0 6px; text-transform: none; color: #1b1b1b; }
+.paper .lead { margin: 0 0 10px; font-style: italic; font-size: 16px; }
+.paper figure { margin: 0 0 10px; }
+.paper img { width: 100%; display: block; filter: grayscale(1) contrast(1.25); border: 1px solid #1b1b1b; }
+.paper figcaption { font-size: 11px; margin-top: 3px; }
+.paper .noph { padding: 24px 12px; border: 1px dashed #1b1b1b; font-size: 13px; text-align: center; }
+.paper .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; border-top: 1px solid #1b1b1b; padding-top: 8px; }
+.paper h3 { font: 900 14px Georgia, serif; margin: 0 0 4px; border-bottom: 1px solid #1b1b1b; color: #1b1b1b; }
+.paper p { margin: 0 0 4px; font-size: 13px; line-height: 1.3; }
+.paper .crime { margin-top: 10px; border-top: 1px solid #1b1b1b; padding-top: 8px; }
+.paper .fine { text-align: center; font-size: 11px; margin-top: 10px; opacity: .6; }

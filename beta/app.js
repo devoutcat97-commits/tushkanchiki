@@ -1,8 +1,8 @@
-import { PLACES, CATS, CITIES, CREW, TIPS, BASE, svg } from './places.js?v=16';
-import { SEVEN } from './seven.js?v=16';
-import { ADDR } from './addresses.js?v=16';
-import { initExtras, onState, cardExtras, bindCardExtras } from './extras.js?v=16';
-import { initStore, toggleVote, setDay, addPlace, removePlace } from './store.js?v=16';
+import { PLACES, CATS, CITIES, CREW, TIPS, BASE, svg } from './places.js?v=17';
+import { SEVEN } from './seven.js?v=17';
+import { ADDR } from './addresses.js?v=17';
+import { initExtras, onState, cardExtras, bindCardExtras } from './extras.js?v=17';
+import { initStore, toggleVote, setDay, addPlace, removePlace } from './store.js?v=17';
 
 const $ = s => document.querySelector(s);
 const DAYS = 16; // ~1,5 недели Пхукет + 5 дней Бангкок
@@ -85,11 +85,18 @@ function draw() {
   marks.clearLayers(); labels.clearLayers();
   CITIES[city].labels.forEach(([t, ll]) =>
     L.marker(ll, { interactive: false, keyboard: false, icon: L.divIcon({ className: '', html: `<div class="area-label">${t}</div>` }) }).addTo(labels));
+  if (BASE.city === city && map.getZoom() >= 15) [[400, '5 мин'], [1200, '15 мин']].forEach(([r, t]) => {
+    L.circle(BASE.ll, { radius: r, interactive: false, className: 'walk-ring', fill: false }).addTo(labels);
+    L.marker([BASE.ll[0] + r / 111320, BASE.ll[1]], { interactive: false, keyboard: false,
+      icon: L.divIcon({ className: '', html: `<span class="walk-t">${t} пешком</span>`, iconSize: [0, 0] }) }).addTo(labels);
+  });
   if (BASE.city === city) L.marker(BASE.ll, { title: BASE.name, zIndexOffset: 900, icon: L.divIcon({ className: '',
     html: `<div class="base">${svg('M4 11 12 4l8 7M6 9.5V20h12V9.5M10 20v-5h4v5', 16)}<span>База</span></div>`, iconSize: [30, 30], iconAnchor: [15, 15] }) }).addTo(labels);
   stacks(PLACES.filter(p => p.city === city && shown.has(p.cat))).forEach(({ items }) => {
     if (items.length > 1) {
-      const html = `<div class="mark stack" style="--c:${CATS[items[0].cat].color}">${items.length}</div>`;
+      const cnt = {}; items.forEach(p => cnt[p.cat] = (cnt[p.cat] || 0) + 1);
+      let acc = 0; const ring = Object.entries(cnt).map(([k, n]) => `${CATS[k].color} ${acc / items.length * 360}deg ${(acc += n) / items.length * 360}deg`).join(',');
+      const html = `<div class="mark stack" style="--c:${CATS[items[0].cat].color};--ring:conic-gradient(${ring})">${items.length}</div>`;
       return L.marker(items[0].ll, { title: items.map(p => p.name).join(', '), icon: L.divIcon({ className: '', html, iconSize: [44, 44], iconAnchor: [22, 22] }) })
         .on('click', () => map.getZoom() >= 17 ? pickFrom(items)
           : map.fitBounds(L.latLngBounds(items.map(p => p.ll)), { padding: [90, 90], maxZoom: 18 })).addTo(marks);
@@ -148,7 +155,7 @@ function openCard(id) {
     <button class="more-btn">Подробнее</button>
     <div class="more">
       <p class="note">${esc(p.note)}</p>
-      ${ADDR[p.id] ? `<div class="addr"><span>${esc(p.name)}, ${esc(ADDR[p.id])}</span><button class="copy">Скопировать</button></div>` : ''}
+      ${ADDR[p.id] ? `<div class="addr"><span>${esc(p.name)}, ${esc(ADDR[p.id])}</span><button class="copy">Скопировать</button></div><button class="taxi">Показать таксисту</button>` : ''}
       ${p.approx ? '<p class="warn">Точка примерная — проверь перед поездкой</p>' : ''}
       ${p.pros || p.cons ? `<div class="pc">${p.pros ? `<span><b>Хвалят:</b> ${esc(p.pros)}</span>` : ''}${p.cons ? `<span><b>Жалуются:</b> ${esc(p.cons)}</span>` : ''}</div>` : ''}
       ${cardExtras(p)}
@@ -175,7 +182,7 @@ function openCard(id) {
   if (openCard.boom) { card.querySelector('.vote').classList.add('boom'); openCard.boom = false; }
   card.querySelector('.days').onclick = e => {
     const d = +e.target.dataset.d; if (!d) return;
-    setDay(id, d === day ? 0 : d); toast(d === day ? 'Убрано из плана' : `Добавлено в план: день ${d}`);
+    e.target.classList.add('stick'); setDay(id, d === day ? 0 : d); toast(d === day ? 'Убрано из плана' : `Добавлено в план: день ${d}`);
   };
   card.querySelector('.go').onclick = () => route(p);
   card.querySelector('.share').onclick = async () => {
@@ -187,6 +194,13 @@ function openCard(id) {
   const del = card.querySelector('.del');
   if (del) del.onclick = () => { const was = state.custom[id]; closeCard(); removePlace(id); toast(`«${p.name}» удалено`, () => addPlace(id, was)); };
   const cp = card.querySelector('.copy');
+  const tx = card.querySelector('.taxi');
+  if (tx) tx.onclick = () => {
+    const el = document.createElement('div'); el.className = 'show-phrase taxi-big';
+    el.innerHTML = `<p>${esc(p.name)}</p><p class="ad">${esc(ADDR[p.id])}</p><p lang="th">ไปที่นี่ครับ</p>
+      <small>«Пожалуйста, сюда» · тапни, чтобы закрыть</small><a href="https://www.google.com/maps/search/?api=1&query=${p.ll.join(',')}" target="_blank" rel="noopener">Открыть в Google Картах</a>`;
+    el.onclick = e => { if (!e.target.closest('a')) el.remove(); }; document.body.append(el);
+  };
   if (cp) cp.onclick = async () => {
     const t = cp.previousElementSibling.textContent;
     try { await navigator.clipboard.writeText(t); } catch { const r = document.createRange(); r.selectNodeContents(cp.previousElementSibling); getSelection().removeAllRanges(); getSelection().addRange(r); document.execCommand('copy'); }
@@ -249,7 +263,66 @@ function closeCard() {
 // shortcut: демо-сервер OSRM без гарантий и только машина; если упрётся в лимиты — свой ключ (GraphHopper/ORS).
 const routeLayer = L.layerGroup().addTo(map);
 function routeBar(html) { const b = $('#route'); b.innerHTML = html; b.hidden = !html; b.querySelector('.r-x')?.addEventListener('click', clearRoute); }
-function clearRoute() { routeLayer.clearLayers(); routeBar(''); }
+function clearRoute() { stopNav(); routeLayer.clearLayers(); routeBar(''); }
+function drawRoute(rt, p, mode) {
+  const line = rt.geometry.coordinates.map(([lng, lat]) => [lat, lng]);
+  routeLayer.clearLayers();
+  const col = CATS[p.cat]?.color || '#00A862';
+  L.polyline(line, { color: col, weight: 18, opacity: .22, className: 'rt-glow' }).addTo(routeLayer);
+  L.polyline(line, { color: '#1A0B33', weight: 9, opacity: .9 }).addTo(routeLayer);
+  L.polyline(line, { color: col, weight: 5, lineCap: 'round' }).addTo(routeLayer);
+  L.polyline(line, { color: '#fff', weight: 3, opacity: .9, lineCap: 'round', dashArray: mode === 'walk' ? '1 14' : '2 22', className: 'rt-flow' }).addTo(routeLayer);
+  return line;
+}
+
+// ── Навигатор: ведёт по шагам OSRM, держит экран включённым, перестраивает при сходе с маршрута.
+// shortcut: только пока сайт открыт; пробок и фона нет — для такси есть Grab.
+const TURN = { left: ['налево', '←'], right: ['направо', '→'], 'slight left': ['плавно налево', '↖'], 'slight right': ['плавно направо', '↗'],
+  'sharp left': ['резко налево', '↙'], 'sharp right': ['резко направо', '↘'], straight: ['прямо', '↑'], uturn: ['разворот', '↶'] };
+let nav = null;
+function say(s) {
+  const m = s.maneuver, [w, a] = TURN[m.modifier] || TURN.straight, road = s.name ? ` на ${s.name}` : '';
+  if (m.type === 'arrive') return ['Финиш', '★'];
+  if (m.type === 'roundabout' || m.type === 'rotary') return [`На круге — ${m.exit || 1}-й съезд${road}`, '↻'];
+  return [`${w[0].toUpperCase() + w.slice(1)}${road}`, a];
+}
+async function startNav(p, mode, rt) {
+  stopNav();
+  nav = { p, mode, steps: rt.legs[0].steps, i: 1, line: drawRoute(rt, p, mode), busy: false };
+  document.body.classList.add('navigating');
+  try { nav.wake = await navigator.wakeLock?.request('screen'); } catch {}
+  routeBar(`<div class="nav-turn"><i>↑</i><b>Ищу тебя…</b></div><button class="r-x" aria-label="Завершить">✕</button>`);
+  nav.watch = navigator.geolocation.watchPosition(pos => tick([pos.coords.latitude, pos.coords.longitude]),
+    () => toast('Потерял геопозицию'), { enableHighAccuracy: true, maximumAge: 2000 });
+}
+async function tick(ll) {
+  if (!nav) return;
+  youLayer.clearLayers(); L.marker(ll, { interactive: false, zIndexOffset: 1000, icon: youIcon }).addTo(youLayer);
+  map.setView(ll, Math.max(map.getZoom(), 17), { animate: true });
+  if (map.distance(ll, nav.p.ll) < 25) { stopNav(); routeBar(''); routeLayer.clearLayers(); toast('Прибыли!', null, true); navigator.vibrate?.([80, 60, 80]); return; }
+  const off = Math.min(...nav.line.map(q => map.distance(ll, q)));
+  if (off > 60 && !nav.busy) { // сошёл с маршрута — перестраиваем от текущей точки
+    nav.busy = true;
+    const url = (nav.mode === 'walk' ? 'https://routing.openstreetmap.de/routed-foot' : 'https://router.project-osrm.org')
+      + `/route/v1/driving/${ll[1]},${ll[0]};${nav.p.ll[1]},${nav.p.ll[0]}?overview=full&geometries=geojson&steps=true`;
+    const rt = await fetch(url).then(r => r.json()).then(r => r.routes?.[0]).catch(() => null);
+    if (nav && rt) { nav.steps = rt.legs[0].steps; nav.i = 1; nav.line = drawRoute(rt, nav.p, nav.mode); toast('Маршрут перестроен'); }
+    if (nav) nav.busy = false;
+  }
+  const loc = s => [s.maneuver.location[1], s.maneuver.location[0]];
+  while (nav.i < nav.steps.length - 1 && map.distance(ll, loc(nav.steps[nav.i])) < 20) nav.i++;
+  const s = nav.steps[nav.i], d = map.distance(ll, loc(s)), rest = d + nav.steps.slice(nav.i).reduce((a, x) => a + x.distance, 0);
+  const mins = Math.max(1, Math.round(rest / (nav.mode === 'walk' ? 1.3 : 7) / 60));
+  const at = new Date(Date.now() + mins * 60000).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  const [text, arrow] = say(s);
+  routeBar(`<div class="nav-turn"><i>${arrow}</i><div><em>${m2(d)}</em><b>${esc(text)}</b></div></div>
+    <span class="nav-rest">${m2(rest)} · ${mins < 60 ? mins + ' мин' : `${Math.floor(mins / 60)} ч ${mins % 60} мин`} · будешь в ${at}</span><button class="r-x" aria-label="Завершить">✕</button>`);
+}
+function stopNav() {
+  if (!nav) return;
+  navigator.geolocation.clearWatch(nav.watch); nav.wake?.release?.(); nav = null;
+  document.body.classList.remove('navigating');
+}
 function route(p) {
   closeCard();
   const gmaps = `<a href="https://www.google.com/maps/dir/?api=1&destination=${p.ll.join(',')}" target="_blank" rel="noopener">Google Maps</a>`;
@@ -260,7 +333,7 @@ function route(p) {
     try {
       // Пешком — отдельный OSRM с профилем foot; машина — демо-сервер OSRM.
       const get = url => fetch(url).then(r => r.json()).then(r => r.routes?.[0]).catch(() => null);
-      const pts = `${me[1]},${me[0]};${p.ll[1]},${p.ll[0]}?overview=full&geometries=geojson`;
+      const pts = `${me[1]},${me[0]};${p.ll[1]},${p.ll[0]}?overview=full&geometries=geojson&steps=true`;
       const [walk, car] = await Promise.all([
         get(`https://routing.openstreetmap.de/routed-foot/route/v1/driving/${pts}`),
         get(`https://router.project-osrm.org/route/v1/driving/${pts}`)]);
@@ -269,19 +342,14 @@ function route(p) {
       const min = rt => { const m = Math.round(rt.duration / 60); return m < 60 ? `${m} мин` : `${Math.floor(m / 60)} ч ${m % 60} мин`; };
       const show = mode => {
         const rt = mode === 'walk' ? walk : car;
-        const line = rt.geometry.coordinates.map(([lng, lat]) => [lat, lng]);
-        routeLayer.clearLayers();
-        const col = CATS[p.cat]?.color || '#00A862';
-        L.polyline(line, { color: col, weight: 18, opacity: .22, className: 'rt-glow' }).addTo(routeLayer);
-        L.polyline(line, { color: '#1A0B33', weight: 9, opacity: .9 }).addTo(routeLayer);
-        L.polyline(line, { color: col, weight: 5, lineCap: 'round' }).addTo(routeLayer);
-        L.polyline(line, { color: '#fff', weight: 3, opacity: .9, lineCap: 'round', dashArray: mode === 'walk' ? '1 14' : '2 22', className: 'rt-flow' }).addTo(routeLayer);
+        const line = drawRoute(rt, p, mode);
         L.marker(me, { zIndexOffset: 1000, interactive: false, icon: L.divIcon({ className: '', html: '<div class="you">Ты</div>', iconSize: [44, 44], iconAnchor: [22, 22] }) }).addTo(routeLayer);
         map.fitBounds(L.latLngBounds(line), { paddingTopLeft: [40, 260], paddingBottomRight: [150, 40] });
         const btn = (m, rt, label) => ok(rt) ? `<button class="mode" data-m="${m}" aria-pressed="${mode === m}">${label} · ${min(rt)}</button>` : '';
         routeBar(`<b>${esc(p.name || '7-Eleven')}</b><span>${(rt.distance / 1000).toFixed(1)} км</span>
-          <div class="modes">${btn('walk', walk, 'Пешком')}${btn('car', car, 'На машине')}</div>${gmaps}<button class="r-x" aria-label="Убрать маршрут">✕</button>`);
+          <div class="modes">${btn('walk', walk, 'Пешком')}${btn('car', car, 'На машине')}</div><button class="nav-go">Поехали</button>${gmaps}<button class="r-x" aria-label="Убрать маршрут">✕</button>`);
         $('#route').querySelectorAll('.mode').forEach(b => b.onclick = () => show(b.dataset.m));
+        $('#route .nav-go').onclick = () => startNav(p, mode, rt);
       };
       show(ok(walk) && walk.distance <= 3000 || !ok(car) ? 'walk' : 'car');
     } catch {
@@ -485,6 +553,7 @@ function openWanted() {
   if (p.city !== city) document.querySelector(`.city button[data-city="${p.city}"]`).click();
   map.setView(p.ll, 16); openCard(p.id); draw();
 }
-initStore(s => { state = s; syncCustom(); draw(); openWanted(); if (openId) openCard(openId); if (!$('#panel').hidden && $('#panelBody').dataset.view === 'plan') showPlan(); onState(); });
+setTimeout(() => $('#skel')?.remove(), 6000);
+initStore(s => { $('#skel')?.remove(); state = s; syncCustom(); draw(); openWanted(); if (openId) openCard(openId); if (!$('#panel').hidden && $('#panelBody').dataset.view === 'plan') showPlan(); onState(); });
 if (me && CREW.includes(me)) start();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
