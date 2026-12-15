@@ -445,3 +445,48 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .toast.in { animation: toastIn .35s var(--spring); }
 @keyframes toastIn { from { transform: translateY(-20px) scale(.9); opacity: 0; } }
 .toast button { border: 0; background: var(--night); color: var(--sticker); font: 900 12px var(--display); min-height: 36px; padding: 0 12px; }
+
+/* ══ Дизайн: неон, бумага, важность точек, шапка-радар ══ */
+.map.neon .esri { filter: sepia(1) hue-rotate(222deg) saturate(3.4) brightness(.95) contrast(1.35); }
+.map.neon .esri-ref { filter: sepia(1) hue-rotate(290deg) saturate(4) brightness(1.4); opacity: .75; }
+/* Маршрут — неоновая трубка с бегущим светом */
+.rt-glow { filter: blur(4px); }
+.rt-flow { animation: flow 1.2s linear infinite; }
+@keyframes flow { to { stroke-dashoffset: -48; } }
+
+/* Важность: куда хочет больше людей — крупнее и ярче */
+.mark.cold { scale: .82; opacity: .72; box-shadow: 0 0 0 3px rgba(26, 11, 51, .6), 0 0 6px var(--c); }
+.mark.cold:hover, .mark.cold.on { opacity: 1; }
+.mark.hot { scale: 1.12; box-shadow: 0 0 0 4px rgba(26, 11, 51, .6), 0 0 26px 4px var(--c); }
+
+/* Бумага: еле заметное зерно, карточка подкрашена цветом категории */
+:root { --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .1 0 0 0 0 .05 0 0 0 0 .2 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+.card, .toast, .route, .tiles button, .tool:not(.tool-round), .day li, .moves li { background-image: var(--grain); }
+.card { background-color: color-mix(in srgb, var(--c, var(--pink)) 11%, var(--paper)); }
+.card .pc, .card .addr { background-color: rgba(255, 255, 255, .55); }
+.panel { background-image: var(--grain); }
+
+/* Живые плитки и бейдж «новое» */
+.tiles button { position: relative; }
+.tiles button.new::after, .tool-menu.dot::after { content: ''; position: absolute; top: -6px; right: -6px; width: 14px; height: 14px; border-radius: 50%;
+  background: var(--sticker); border: 3px solid var(--night); animation: ping .4s var(--spring); }
+.tool-menu { position: relative; }
+.tiles small { font-weight: 500; }
+
+/* Шапка-радар */
+.hud::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: 2px; height: 2px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--teal) 20%, var(--pink) 80%, transparent); opacity: .7; }
+.hud::before { content: ''; position: absolute; bottom: 1px; height: 4px; width: 60px; left: 0; pointer-events: none; border-radius: 2px;
+  background: var(--paper); box-shadow: 0 0 12px var(--teal), 0 0 4px #fff; animation: sweep 4s ease-in-out infinite; opacity: .8; }
+@keyframes sweep { 0%, 100% { translate: 12px 0; } 50% { translate: calc(100vw - 72px) 0; } }
+.city button[aria-selected="true"] { box-shadow: inset 0 -4px 0 var(--night); text-shadow: 0 0 1px var(--night); }
+.city { box-shadow: 4px 4px 0 var(--night), 0 0 22px rgba(25, 227, 196, .45); }
+
+/* Компактная шапка на узких экранах: города не обрезаются */
+@media (max-width: 420px) {
+  .stamp { font-size: 11px; padding: 5px 6px 3px; }
+  .stamp small { font-size: 14px; }
+  .city button { font-size: 10.5px; padding: 0 7px; }
+  .who { font-size: 10.5px; padding: 0 7px; }
+}
+.links .share { min-height: var(--tap); border: 2px solid var(--night); background: transparent; color: var(--night); font: 700 13px var(--display); padding: 0 12px; }

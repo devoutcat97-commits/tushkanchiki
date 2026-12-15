@@ -1,5 +1,5 @@
 // Меню и всё, что в нём: касса, «мы здесь», разговорник, колесо, миссии; плюс «был здесь» и фото в карточке.
-import { put, savePhoto, loadPhoto, deletePhoto } from './store.js?v=14';
+import { put, savePhoto, loadPhoto, deletePhoto } from './store.js?v=16';
 
 let X; // контекст из app.js: { map, $, esc, svg, panel, getState, getMe, getCity, openCard, PLACES, CATS, CREW }
 const ago = t => { const m = Math.round((Date.now() - t) / 60000);
@@ -16,7 +16,8 @@ export function initExtras(ctx) {
 
 // Вызывается на каждое изменение общей базы.
 export function onState() {
-  drawMates();
+  drawMates(); badge();
+  if (!X.$('#panel').hidden && X.$('#panelBody').dataset.view === 'menu') showMenu();
   const h = X.$('#panel').hidden ? '' : X.$('#panelBody').dataset.view;
   if (h === 'kassa') showKassa(); if (h === 'here') showHere(); if (h === 'missions') showMissions();
 }
@@ -25,12 +26,45 @@ export function onState() {
 const TILES = [
   ['plan', 'План', 'По дням'], ['kassa', 'Касса', 'Кто кому должен'], ['here', 'Мы здесь', 'Где банда'],
   ['wheel', 'Куда сегодня?', 'Крутануть'], ['missions', 'Миссии', 'Ачивки банды'], ['phrases', 'Разговорник', 'Тайский для выживания'],
-  ['tips', 'Лайфхаки', 'Из рилсов']];
+  ['tips', 'Лайфхаки', 'Из рилсов'], ['near', 'Рядом', 'Что поблизости']];
+// Что нового от других: самое свежее время по разделу (свои действия не считаем)
+function fresh() {
+  const st = X.getState(), me = X.getMe(), out = {};
+  out.kassa = Math.max(0, ...Object.values(st.kassa || {}).filter(e => e.by !== me).map(e => e.t));
+  out.missions = Math.max(0, ...Object.values(st.missions || {}).flatMap(m => Object.entries(m).filter(([n]) => n !== me).map(([, t]) => t)));
+  out.here = Math.max(0, ...Object.entries(st.here || {}).filter(([n, h]) => n !== me && h?.t).map(([, h]) => h.t));
+  return out;
+}
+const seen = () => JSON.parse(localStorage.getItem('tush-seen') || '{}');
+const markSeen = k => localStorage.setItem('tush-seen', JSON.stringify({ ...seen(), [k]: Date.now() }));
+const isNew = (k, f = fresh(), s = seen()) => f[k] > (s[k] || 0);
+function badge() { const f = fresh(), s = seen(); X.$('#openMenu').classList.toggle('dot', Object.keys(f).some(k => isNew(k, f, s))); }
+// Подписи плиток считаются из общих данных: меню работает как мини-сводка
+function live(k) {
+  const st = X.getState(), me = X.getMe();
+  if (k === 'kassa') { const v = balances()[me] || 0;
+    return Math.abs(v) < 1 ? (Object.keys(st.kassa || {}).length ? 'Ты в расчёте' : 'Кто кому должен') : v < 0 ? `Ты должен ${baht(-v)}` : `Тебе должны ${baht(v)}`; }
+  if (k === 'missions') { const n = MISSIONS.filter(([id]) => st.missions?.[id]?.[me]).length; return `${n}/${MISSIONS.length} · ${rank(n)}`; }
+  if (k === 'here') { const n = Object.entries(st.here || {}).filter(([, h]) => h?.t && Date.now() - h.t < FRESH).length; return n ? `${n} на карте` : 'Никто не делится'; }
+  if (k === 'plan') { const n = Object.keys(st.plan || {}).length; return n ? `${n} в плане` : 'По дням'; }
+  return TILES.find(t => t[0] === k)[2];
+}
+function balances() {
+  const bal = Object.fromEntries(X.CREW.map(n => [n, 0]));
+  for (const e of Object.values(X.getState().kassa || {})) {
+    bal[e.by] = (bal[e.by] || 0) + e.amt;
+    for (const n of e.split) bal[n] = (bal[n] || 0) - e.amt / e.split.length;
+  }
+  return bal;
+}
 function showMenu() {
-  X.panel(`<h2>Меню</h2><div class="tiles">${TILES.map(([k, t, s]) =>
-    `<button data-k="${k}"><b>${t}</b><small>${s}</small></button>`).join('')}</div>`, 'menu');
+  const f = fresh(), s = seen();
+  X.panel(`<h2>Меню</h2><div class="tiles">${TILES.map(([k, t]) =>
+    `<button data-k="${k}" class="${isNew(k, f, s) ? 'new' : ''}"><b>${t}</b><small>${live(k)}</small></button>`).join('')}</div>`, 'menu');
   X.$('#panelBody').onclick = e => {
     const k = e.target.closest('[data-k]')?.dataset.k; if (!k) return;
+    markSeen(k); badge();
+    if (k === 'near') { X.$('#panel').hidden = true; return X.openFind(); }
     ({ plan: X.showPlan, tips: X.showTips, kassa: showKassa, here: showHere, wheel: showWheel, missions: showMissions, phrases: showPhrases })[k]();
   };
 }
@@ -75,9 +109,11 @@ function showKassa() {
     const split = [...f.querySelectorAll('[name=s]:checked')].map(i => i.value), amt = +f.amt.value;
     if (!split.length || !(amt > 0)) return;
     put(['kassa', uid()], { by: f.by.value, amt, what: f.what.value.trim(), split, t: Date.now() });
+    X.toast(`Трата записана: ${baht(amt)}`);
   };
   backHandler(e => { const id = e.target.closest('[data-del]')?.dataset.del;
-    if (id && confirm('Удалить эту трату у всех?')) put(['kassa', id], undefined); });
+    if (!id) return; const was = X.getState().kassa[id];
+    put(['kassa', id], undefined); X.toast(`Трата «${was.what || 'без названия'}» удалена`, () => put(['kassa', id], was)); });
 }
 
 // ── Мы здесь: точки банды на карте
@@ -115,8 +151,8 @@ function showHere() {
     localStorage.setItem('tush-live', e.target.checked ? '1' : '0');
     if (e.target.checked) { lastSent = 0; startLive(); } else { stopLive(); put(['here', me], undefined); }
   };
-  X.$('#onceBtn').onclick = () => navigator.geolocation?.getCurrentPosition(p => { lastSent = 0; send(p); X.$('#onceBtn').textContent = 'Отметился ✓'; },
-    () => alert('Разреши доступ к геопозиции в настройках браузера.'), { enableHighAccuracy: true, timeout: 10000 });
+  X.$('#onceBtn').onclick = () => navigator.geolocation?.getCurrentPosition(p => { lastSent = 0; send(p); X.$('#onceBtn').textContent = 'Отметился ✓'; X.toast('Банда видит тебя на карте'); },
+    () => X.toast('Разреши геопозицию в настройках браузера'), { enableHighAccuracy: true, timeout: 10000 });
   backHandler(e => {
     if (e.target.id === 'hideMe') { localStorage.setItem('tush-live', '0'); stopLive(); put(['here', me], undefined); }
     const n = e.target.closest('[data-show]')?.dataset.show;
@@ -193,7 +229,8 @@ function showMissions() {
     <ul class="missions">${MISSIONS.map(([id, t]) => { const who = Object.keys(done[id] || {}), mine = who.includes(me);
       return `<li><button data-m="${id}" aria-pressed="${mine}"><i>${mine ? '✓' : ''}</i><span>${t}${who.length ? `<small>${who.map(X.esc).join(', ')}</small>` : ''}</span></button></li>`; }).join('')}</ul>`, 'missions');
   backHandler(e => { const id = e.target.closest('[data-m]')?.dataset.m;
-    if (id) put(['missions', id, me], done[id]?.[me] ? undefined : Date.now()); });
+    if (!id) return; const off = done[id]?.[me];
+    put(['missions', id, me], off ? undefined : Date.now()); X.toast(off ? 'Отметка снята' : 'Миссия выполнена!', null, !off); });
 }
 
 // ── Карточка места: «Был здесь» и фото
@@ -208,7 +245,8 @@ export function cardExtras(p) {
 }
 export function bindCardExtras(card, p) {
   const me = X.getMe(), st = X.getState();
-  card.querySelector('.been-btn').onclick = () => put(['been', p.id, me], st.been?.[p.id]?.[me] ? undefined : Date.now());
+  card.querySelector('.been-btn').onclick = () => { const off = st.been?.[p.id]?.[me];
+    put(['been', p.id, me], off ? undefined : Date.now()); X.toast(off ? 'Отметка снята' : 'Отмечено: ты здесь был'); };
   card.querySelector('.ph-add input').onchange = async e => {
     const f = e.target.files[0]; if (!f) return;
     const lbl = card.querySelector('.ph-add'); lbl.firstChild.textContent = 'Загружаю…';
@@ -216,7 +254,8 @@ export function bindCardExtras(card, p) {
       const img = await shrink(f), id = 'ph_' + uid();
       await savePhoto(id, img);
       await put(['photos', p.id, id], { by: me, t: Date.now() });
-    } catch (err) { alert('Не получилось загрузить фото: ' + err.message); lbl.firstChild.textContent = '+ Фото'; }
+      X.toast('Фото добавлено');
+    } catch (err) { X.toast('Фото не загрузилось: ' + err.message); lbl.firstChild.textContent = '+ Фото'; }
   };
   card.querySelectorAll('[data-ph]').forEach(async b => {
     const src = photoCache[b.dataset.ph] ??= await loadPhoto(b.dataset.ph); if (src) b.style.backgroundImage = `url(${src})`;
@@ -229,8 +268,9 @@ function viewPhoto(src, id, by, placeId) {
   el.innerHTML = `<img src="${src}" alt="Фото от ${X.esc(by)}"><div><small>Фото: ${X.esc(by)}</small><button class="del">Удалить</button></div>`;
   el.onclick = e => {
     if (e.target.closest('.del')) {
-      if (!confirm('Удалить фото у всех?')) return;
+      const meta = X.getState().photos[placeId][id];
       deletePhoto(id); put(['photos', placeId, id], undefined);
+      X.toast('Фото удалено', () => savePhoto(id, src).then(() => put(['photos', placeId, id], meta)));
     }
     el.remove();
   };

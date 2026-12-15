@@ -362,3 +362,131 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .show-photo .del { border: 0; background: none; color: var(--pink); text-decoration: underline; min-height: var(--tap); }
 .mark.been::after { content: '✓'; position: absolute; right: -6px; bottom: -6px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center;
   background: var(--teal); color: var(--night); font: 900 12px var(--body); border: 2px solid var(--night); }
+
+/* ══ Бета: шторка, поиск, «где я», тосты, полировка ══ */
+/* Карточка — шторка снизу: сначала коротко, тянешь вверх — всё */
+.card { left: 0; right: 0; bottom: 0; max-width: none; max-height: calc(100% - 120px); border-width: 3px 0 0;
+  box-shadow: 0 -6px 0 var(--c, var(--pink)), 0 -20px 40px rgba(26, 11, 51, .5);
+  padding: 26px 18px calc(16px + env(safe-area-inset-bottom)); overscroll-behavior: contain; }
+.card .grip { position: absolute; top: 0; left: 50%; translate: -50% 0; width: 96px; height: 24px; border: 0; background: none; cursor: grab; }
+.card .grip::after { content: ''; position: absolute; top: 8px; left: 26px; right: 26px; height: 5px; border-radius: 3px; background: var(--night); opacity: .3; }
+.card .x { top: 10px; }
+.card .meta { font-weight: 700; font-size: 14px; color: #5c4a7a; margin: 2px 0 0; }
+.card .meta:empty { display: none; }
+.card .row .go { min-height: var(--tap); border: 3px solid var(--night); background: var(--teal); color: var(--night);
+  font: 900 14px var(--display); padding: 0 16px; box-shadow: 3px 3px 0 var(--night); }
+.card .row .go:active, .card .vote:active { transform: translate(3px, 3px); box-shadow: none; }
+.card .who-in { margin: 10px 0 0; }
+.card .more-btn { display: block; width: 100%; margin-top: 12px; min-height: 40px; border: 2px dashed rgba(26, 11, 51, .35); background: none;
+  color: var(--night); font: 700 20px var(--hand); }
+.card[data-size="full"] .more-btn, .card[data-size="peek"] .more { display: none; }
+.card .more { animation: moreIn .3s var(--out); }
+@keyframes moreIn { from { opacity: 0; transform: translateY(16px); } }
+.card .note { margin-top: 14px; }
+.plan-d { margin-top: 14px; border-top: 2px solid rgba(26, 11, 51, .12); padding-top: 4px; }
+.plan-d summary { min-height: var(--tap); display: flex; align-items: center; gap: 8px; font: 700 21px var(--hand); cursor: pointer; list-style: none; }
+.plan-d summary::-webkit-details-marker { display: none; }
+.plan-d summary::after { content: '▸'; font-family: var(--body); font-size: 14px; transition: rotate .2s; }
+.plan-d[open] summary::after { rotate: 90deg; }
+.card.swap-l { animation: swapL .28s var(--out); } .card.swap-r { animation: swapR .28s var(--out); }
+@keyframes swapL { from { transform: translateX(40px); opacity: .3; } }
+@keyframes swapR { from { transform: translateX(-40px); opacity: .3; } }
+@media (min-width: 700px) {
+  .card { left: 12px; right: auto; bottom: 20px; width: 440px; border-width: 3px; box-shadow: 8px 8px 0 var(--c, var(--pink)); }
+}
+
+/* Названия у точек на близком зуме */
+.mark .nm { display: none; position: absolute; top: 100%; left: 50%; translate: -50% 8px; max-width: 150px; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; font: 500 12px/1.2 var(--body); color: var(--paper); padding: 2px 6px; background: rgba(26, 11, 51, .82); border-left: 3px solid var(--c); pointer-events: none; }
+.close-zoom .mark .nm, .mark.on .nm { display: block; }
+.mark.on .nm { scale: calc(1 / 1.22); }
+
+/* Глубина: виньетка по краям карты и затемнение под шапкой */
+.map::after { content: ''; position: absolute; inset: 0; z-index: 450; pointer-events: none;
+  background: radial-gradient(ellipse 120% 90% at 50% 55%, transparent 55%, rgba(26, 11, 51, .6)); }
+.map::before { content: ''; position: absolute; inset: 0 0 auto; height: 170px; z-index: 451; pointer-events: none;
+  background: linear-gradient(rgba(26, 11, 51, .85), transparent); }
+
+/* Кнопка поиска в ряду категорий */
+.cats .find-btn { flex: none; width: var(--tap); padding: 0; justify-content: center; border: 2px solid var(--paper); background: var(--paper); color: var(--night); border-radius: 50%; }
+
+/* Где я */
+.tool-round { width: 52px; height: 52px; padding: 0; justify-self: end; border-radius: 50%; display: grid; place-items: center; background: var(--night); color: var(--teal);
+  border: 3px solid var(--teal); box-shadow: 0 0 16px rgba(25, 227, 196, .5); }
+.tool-round:hover { box-shadow: 0 0 22px rgba(25, 227, 196, .8); }
+.tool-round.busy svg { animation: spin 1s linear infinite; }
+@keyframes spin { to { rotate: 360deg; } }
+.you { animation: youPulse 2s ease-out infinite; }
+@keyframes youPulse { 0% { box-shadow: 0 0 0 0 rgba(25, 227, 196, .6); } 100% { box-shadow: 0 0 0 18px rgba(25, 227, 196, 0); } }
+
+/* Поиск и «Рядом» */
+.find { position: fixed; inset: 0; z-index: 750; background: rgba(26, 11, 51, .97); padding: max(14px, env(safe-area-inset-top)) 14px 24px; overflow-y: auto;
+  animation: fade .18s ease-out; }
+.find-bar { position: sticky; top: 0; display: flex; gap: 8px; padding-bottom: 8px; background: inherit; }
+.find-bar input { flex: 1; min-width: 0; min-height: 52px; border: 3px solid var(--teal); background: var(--paper); color: var(--night); padding: 0 14px;
+  font: 500 17px var(--body); box-shadow: 4px 4px 0 var(--pink); border-radius: 0; }
+.find-bar input:focus { outline: 3px solid var(--sticker); outline-offset: 2px; }
+.find-x { width: 52px; flex: none; border: 0; background: none; color: var(--paper); font-size: 22px; }
+.find-h { font: 700 22px var(--hand); color: var(--sticker); margin: 10px 0 8px; }
+.find-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.find-list button { width: 100%; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 12px; text-align: left;
+  border: 0; border-left: 4px solid var(--c); background: rgba(255, 246, 234, .06); color: var(--paper); }
+.find-list button:active { background: rgba(255, 246, 234, .14); }
+.find-list svg { flex: none; color: var(--c); }
+.find-list span { display: grid; min-width: 0; } .find-list b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.find-list small { color: #b9a6d6; font-size: 13px; }
+.find-list em { margin-left: auto; font: 900 13px var(--display); font-style: normal; color: var(--teal); white-space: nowrap; }
+
+/* Тосты */
+.toast { position: fixed; z-index: 980; left: 50%; top: calc(max(12px, env(safe-area-inset-top)) + 128px); translate: -50% 0; width: max-content; max-width: calc(100% - 24px);
+  display: flex; align-items: center; gap: 14px; padding: 10px 14px; background: var(--paper); color: var(--night); border: 3px solid var(--night);
+  box-shadow: 5px 5px 0 var(--teal); font-weight: 500; }
+.toast.party { box-shadow: 5px 5px 0 var(--pink); background: var(--sticker); }
+.toast.in { animation: toastIn .35s var(--spring); }
+@keyframes toastIn { from { transform: translateY(-20px) scale(.9); opacity: 0; } }
+.toast button { border: 0; background: var(--night); color: var(--sticker); font: 900 12px var(--display); min-height: 36px; padding: 0 12px; }
+
+/* ══ Дизайн: неон, бумага, важность точек, шапка-радар ══ */
+.map.neon .esri { filter: sepia(1) hue-rotate(222deg) saturate(3.4) brightness(.95) contrast(1.35); }
+.map.neon .esri-ref { filter: sepia(1) hue-rotate(290deg) saturate(4) brightness(1.4); opacity: .75; }
+/* Маршрут — неоновая трубка с бегущим светом */
+.rt-glow { filter: blur(4px); }
+.rt-flow { animation: flow 1.2s linear infinite; }
+@keyframes flow { to { stroke-dashoffset: -48; } }
+
+/* Важность: куда хочет больше людей — крупнее и ярче */
+.mark.cold { scale: .82; opacity: .72; box-shadow: 0 0 0 3px rgba(26, 11, 51, .6), 0 0 6px var(--c); }
+.mark.cold:hover, .mark.cold.on { opacity: 1; }
+.mark.hot { scale: 1.12; box-shadow: 0 0 0 4px rgba(26, 11, 51, .6), 0 0 26px 4px var(--c); }
+
+/* Бумага: еле заметное зерно, карточка подкрашена цветом категории */
+:root { --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .1 0 0 0 0 .05 0 0 0 0 .2 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+.card, .toast, .route, .tiles button, .tool:not(.tool-round), .day li, .moves li { background-image: var(--grain); }
+.card { background-color: color-mix(in srgb, var(--c, var(--pink)) 11%, var(--paper)); }
+.card .pc, .card .addr { background-color: rgba(255, 255, 255, .55); }
+.panel { background-image: var(--grain); }
+
+/* Живые плитки и бейдж «новое» */
+.tiles button { position: relative; }
+.tiles button.new::after, .tool-menu.dot::after { content: ''; position: absolute; top: -6px; right: -6px; width: 14px; height: 14px; border-radius: 50%;
+  background: var(--sticker); border: 3px solid var(--night); animation: ping .4s var(--spring); }
+.tool-menu { position: relative; }
+.tiles small { font-weight: 500; }
+
+/* Шапка-радар */
+.hud::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: 2px; height: 2px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--teal) 20%, var(--pink) 80%, transparent); opacity: .7; }
+.hud::before { content: ''; position: absolute; bottom: 1px; height: 4px; width: 60px; left: 0; pointer-events: none; border-radius: 2px;
+  background: var(--paper); box-shadow: 0 0 12px var(--teal), 0 0 4px #fff; animation: sweep 4s ease-in-out infinite; opacity: .8; }
+@keyframes sweep { 0%, 100% { translate: 12px 0; } 50% { translate: calc(100vw - 72px) 0; } }
+.city button[aria-selected="true"] { box-shadow: inset 0 -4px 0 var(--night); text-shadow: 0 0 1px var(--night); }
+.city { box-shadow: 4px 4px 0 var(--night), 0 0 22px rgba(25, 227, 196, .45); }
+
+/* Компактная шапка на узких экранах: города не обрезаются */
+@media (max-width: 420px) {
+  .stamp { font-size: 11px; padding: 5px 6px 3px; }
+  .stamp small { font-size: 14px; }
+  .city button { font-size: 10.5px; padding: 0 7px; }
+  .who { font-size: 10.5px; padding: 0 7px; }
+}
+.links .share { min-height: var(--tap); border: 2px solid var(--night); background: transparent; color: var(--night); font: 700 13px var(--display); padding: 0 12px; }

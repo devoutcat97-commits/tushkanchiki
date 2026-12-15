@@ -1,5 +1,5 @@
 // Меню и всё, что в нём: касса, «мы здесь», разговорник, колесо, миссии; плюс «был здесь» и фото в карточке.
-import { put, savePhoto, loadPhoto, deletePhoto } from './store.js?v=15';
+import { put, savePhoto, loadPhoto, deletePhoto } from './store.js?v=16';
 
 let X; // контекст из app.js: { map, $, esc, svg, panel, getState, getMe, getCity, openCard, PLACES, CATS, CREW }
 const ago = t => { const m = Math.round((Date.now() - t) / 60000);
@@ -16,7 +16,8 @@ export function initExtras(ctx) {
 
 // Вызывается на каждое изменение общей базы.
 export function onState() {
-  drawMates();
+  drawMates(); badge();
+  if (!X.$('#panel').hidden && X.$('#panelBody').dataset.view === 'menu') showMenu();
   const h = X.$('#panel').hidden ? '' : X.$('#panelBody').dataset.view;
   if (h === 'kassa') showKassa(); if (h === 'here') showHere(); if (h === 'missions') showMissions();
 }
@@ -26,11 +27,43 @@ const TILES = [
   ['plan', 'План', 'По дням'], ['kassa', 'Касса', 'Кто кому должен'], ['here', 'Мы здесь', 'Где банда'],
   ['wheel', 'Куда сегодня?', 'Крутануть'], ['missions', 'Миссии', 'Ачивки банды'], ['phrases', 'Разговорник', 'Тайский для выживания'],
   ['tips', 'Лайфхаки', 'Из рилсов'], ['near', 'Рядом', 'Что поблизости']];
+// Что нового от других: самое свежее время по разделу (свои действия не считаем)
+function fresh() {
+  const st = X.getState(), me = X.getMe(), out = {};
+  out.kassa = Math.max(0, ...Object.values(st.kassa || {}).filter(e => e.by !== me).map(e => e.t));
+  out.missions = Math.max(0, ...Object.values(st.missions || {}).flatMap(m => Object.entries(m).filter(([n]) => n !== me).map(([, t]) => t)));
+  out.here = Math.max(0, ...Object.entries(st.here || {}).filter(([n, h]) => n !== me && h?.t).map(([, h]) => h.t));
+  return out;
+}
+const seen = () => JSON.parse(localStorage.getItem('tush-seen') || '{}');
+const markSeen = k => localStorage.setItem('tush-seen', JSON.stringify({ ...seen(), [k]: Date.now() }));
+const isNew = (k, f = fresh(), s = seen()) => f[k] > (s[k] || 0);
+function badge() { const f = fresh(), s = seen(); X.$('#openMenu').classList.toggle('dot', Object.keys(f).some(k => isNew(k, f, s))); }
+// Подписи плиток считаются из общих данных: меню работает как мини-сводка
+function live(k) {
+  const st = X.getState(), me = X.getMe();
+  if (k === 'kassa') { const v = balances()[me] || 0;
+    return Math.abs(v) < 1 ? (Object.keys(st.kassa || {}).length ? 'Ты в расчёте' : 'Кто кому должен') : v < 0 ? `Ты должен ${baht(-v)}` : `Тебе должны ${baht(v)}`; }
+  if (k === 'missions') { const n = MISSIONS.filter(([id]) => st.missions?.[id]?.[me]).length; return `${n}/${MISSIONS.length} · ${rank(n)}`; }
+  if (k === 'here') { const n = Object.entries(st.here || {}).filter(([, h]) => h?.t && Date.now() - h.t < FRESH).length; return n ? `${n} на карте` : 'Никто не делится'; }
+  if (k === 'plan') { const n = Object.keys(st.plan || {}).length; return n ? `${n} в плане` : 'По дням'; }
+  return TILES.find(t => t[0] === k)[2];
+}
+function balances() {
+  const bal = Object.fromEntries(X.CREW.map(n => [n, 0]));
+  for (const e of Object.values(X.getState().kassa || {})) {
+    bal[e.by] = (bal[e.by] || 0) + e.amt;
+    for (const n of e.split) bal[n] = (bal[n] || 0) - e.amt / e.split.length;
+  }
+  return bal;
+}
 function showMenu() {
-  X.panel(`<h2>Меню</h2><div class="tiles">${TILES.map(([k, t, s]) =>
-    `<button data-k="${k}"><b>${t}</b><small>${s}</small></button>`).join('')}</div>`, 'menu');
+  const f = fresh(), s = seen();
+  X.panel(`<h2>Меню</h2><div class="tiles">${TILES.map(([k, t]) =>
+    `<button data-k="${k}" class="${isNew(k, f, s) ? 'new' : ''}"><b>${t}</b><small>${live(k)}</small></button>`).join('')}</div>`, 'menu');
   X.$('#panelBody').onclick = e => {
     const k = e.target.closest('[data-k]')?.dataset.k; if (!k) return;
+    markSeen(k); badge();
     if (k === 'near') { X.$('#panel').hidden = true; return X.openFind(); }
     ({ plan: X.showPlan, tips: X.showTips, kassa: showKassa, here: showHere, wheel: showWheel, missions: showMissions, phrases: showPhrases })[k]();
   };

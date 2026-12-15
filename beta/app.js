@@ -1,8 +1,8 @@
-import { PLACES, CATS, CITIES, CREW, TIPS, BASE, svg } from './places.js?v=15';
-import { SEVEN } from './seven.js?v=15';
-import { ADDR } from './addresses.js?v=15';
-import { initExtras, onState, cardExtras, bindCardExtras } from './extras.js?v=15';
-import { initStore, toggleVote, setDay, addPlace, removePlace } from './store.js?v=15';
+import { PLACES, CATS, CITIES, CREW, TIPS, BASE, svg } from './places.js?v=16';
+import { SEVEN } from './seven.js?v=16';
+import { ADDR } from './addresses.js?v=16';
+import { initExtras, onState, cardExtras, bindCardExtras } from './extras.js?v=16';
+import { initStore, toggleVote, setDay, addPlace, removePlace } from './store.js?v=16';
 
 const $ = s => document.querySelector(s);
 const DAYS = 16; // ~1,5 недели Пхукет + 5 дней Бангкок
@@ -27,11 +27,12 @@ $('#who').onclick = () => { $('#app').hidden = true; $('#pick').hidden = false; 
 const map = L.map('map', { zoomControl: false, attributionControl: true });
 map.attributionControl.setPrefix(false);
 // До 16 зума — чистая Esri Canvas (без границ и паромных пунктиров), глубже — OSM: у Esri там нет тайлов.
+// До 16 зума — Esri Canvas + её слой подписей, глубже — OSM (у Esri там нет тайлов). Всё перекрашено фильтром в ночной неон.
+const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/';
 const neon = L.layerGroup([
-  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
-    { attribution: '© Esri', maxZoom: 16, className: 'esri' }),
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-    { attribution: '© OpenStreetMap', minZoom: 17, maxZoom: 19, className: 'osm' })]);
+  L.tileLayer(ESRI + 'World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', { attribution: '© Esri', maxZoom: 16, className: 'esri' }),
+  L.tileLayer(ESRI + 'World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16, className: 'esri-ref' }),
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap', minZoom: 17, maxZoom: 19, className: 'osm' })]);
 const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
   { attribution: '© Esri', maxZoom: 19 });
 neon.addTo(map);
@@ -94,7 +95,7 @@ function draw() {
           : map.fitBounds(L.latLngBounds(items.map(p => p.ll)), { padding: [90, 90], maxZoom: 18 })).addTo(marks);
     }
     const p = items[0], n = Object.keys(state.votes[p.id] || {}).length;
-    const html = `<div class="mark ${p.approx ? 'approx' : ''} ${n === CREW.length ? 'all' : ''} ${p.id === openId ? 'on' : ''} ${Object.keys(state.been?.[p.id] || {}).length ? 'been' : ''}" style="--c:${CATS[p.cat].color}">${svg(CATS[p.cat].icon)}${n ? stars(n) : ''}<span class="nm">${esc(p.name)}</span></div>`;
+    const html = `<div class="mark ${p.approx ? 'approx' : ''} ${n === CREW.length ? 'all' : n >= 3 ? 'hot' : n ? '' : 'cold'} ${p.id === openId ? 'on' : ''} ${Object.keys(state.been?.[p.id] || {}).length ? 'been' : ''}" style="--c:${CATS[p.cat].color}">${svg(CATS[p.cat].icon)}${n ? stars(n) : ''}<span class="nm">${esc(p.name)}</span></div>`;
     L.marker(p.ll, { title: p.name, icon: L.divIcon({ className: '', html, iconSize: [44, 44], iconAnchor: [22, 22] }) })
       .on('click', e => { $('.mark.on')?.classList.remove('on'); e.target.getElement().firstChild.classList.add('on'); openCard(p.id); }).addTo(marks);
   });
@@ -121,6 +122,7 @@ function pickFrom(items) {
 // ── Карточка: досье миссии
 function openCard(id) {
   const card = $('#card');
+  pushOv('#p=' + id);
   const size = id === openId && !card.hidden ? card.dataset.size : 'peek'; // перерисовка не сворачивает шторку
   openId = id;
   const p = PLACES.find(x => x.id === id), c = p && CATS[p.cat];
@@ -153,10 +155,10 @@ function openCard(id) {
       <details class="plan-d"><summary>${day ? `В плане: день ${day}` : 'Добавить в план'}</summary>
         <div class="days" role="group" aria-label="День в плане">${Array.from({ length: DAYS }, (_, i) =>
           `<button data-d="${i + 1}" aria-pressed="${day === i + 1}">${i + 1}</button>`).join('')}</div></details>
-      ${p.reel || /^https:\/\//.test(p.link || '') ? `<div class="row links">
+      <div class="row links"><button class="share">Поделиться</button>
         ${p.reel ? `<a href="${reelUrl(p.reel)}" target="_blank" rel="noopener">Открыть рилс</a>` : ''}
         ${/^https:\/\//.test(p.link || '') ? `<a href="${esc(p.link)}" target="_blank" rel="noopener">Google Карты</a>` : ''}
-      </div>` : ''}
+      </div>
       ${p.custom ? `<p class="by">Добавил ${esc(p.by)} · <button class="del">Удалить место</button></p>` : ''}
     </div>`;
   card.classList.remove('out'); card.hidden = false;
@@ -176,6 +178,11 @@ function openCard(id) {
     setDay(id, d === day ? 0 : d); toast(d === day ? 'Убрано из плана' : `Добавлено в план: день ${d}`);
   };
   card.querySelector('.go').onclick = () => route(p);
+  card.querySelector('.share').onclick = async () => {
+    const url = location.origin + location.pathname + '#p=' + id;
+    try { await navigator.share({ title: p.name, text: `${p.name} — глянь на карте банды`, url }); }
+    catch (e) { if (e.name === 'AbortError') return; try { await navigator.clipboard.writeText(url); toast('Ссылка скопирована'); } catch { prompt('Ссылка на место:', url); } }
+  };
   bindCardExtras(card, p);
   const del = card.querySelector('.del');
   if (del) del.onclick = () => { const was = state.custom[id]; closeCard(); removePlace(id); toast(`«${p.name}» удалено`, () => addPlace(id, was)); };
@@ -233,7 +240,7 @@ function bigStamp(id) {
 }
 bigStamp.seen = new Set();
 function closeCard() {
-  const c = $('#card'); openId = null; document.body.classList.remove('card-open'); $('.mark.on')?.classList.remove('on');
+  const c = $('#card'); openId = null; if (location.hash) history.replaceState(history.state, '', location.pathname); document.body.classList.remove('card-open'); $('.mark.on')?.classList.remove('on');
   if (c.hidden) return;
   c.classList.add('out'); setTimeout(() => { if (c.classList.contains('out')) { c.hidden = true; c.classList.remove('out'); } }, 180);
 }
@@ -264,8 +271,11 @@ function route(p) {
         const rt = mode === 'walk' ? walk : car;
         const line = rt.geometry.coordinates.map(([lng, lat]) => [lat, lng]);
         routeLayer.clearLayers();
-        L.polyline(line, { color: '#1A0B33', weight: 10, opacity: .8 }).addTo(routeLayer);
-        L.polyline(line, { color: CATS[p.cat]?.color || '#00A862', weight: 5, dashArray: mode === 'walk' ? '1 10' : '12 8', lineCap: 'round' }).addTo(routeLayer);
+        const col = CATS[p.cat]?.color || '#00A862';
+        L.polyline(line, { color: col, weight: 18, opacity: .22, className: 'rt-glow' }).addTo(routeLayer);
+        L.polyline(line, { color: '#1A0B33', weight: 9, opacity: .9 }).addTo(routeLayer);
+        L.polyline(line, { color: col, weight: 5, lineCap: 'round' }).addTo(routeLayer);
+        L.polyline(line, { color: '#fff', weight: 3, opacity: .9, lineCap: 'round', dashArray: mode === 'walk' ? '1 14' : '2 22', className: 'rt-flow' }).addTo(routeLayer);
         L.marker(me, { zIndexOffset: 1000, interactive: false, icon: L.divIcon({ className: '', html: '<div class="you">Ты</div>', iconSize: [44, 44], iconAnchor: [22, 22] }) }).addTo(routeLayer);
         map.fitBounds(L.latLngBounds(line), { paddingTopLeft: [40, 260], paddingBottomRight: [150, 40] });
         const btn = (m, rt, label) => ok(rt) ? `<button class="mode" data-m="${m}" aria-pressed="${mode === m}">${label} · ${min(rt)}</button>` : '';
@@ -307,7 +317,7 @@ $('#locate').onclick = () => locate(ll => {
 // ── Поиск и «Рядом»: пустой запрос — ближайшие места, иначе — поиск по всем городам
 const m2 = m => m < 1000 ? `${Math.round(m / 10) * 10} м` : `${(m / 1000).toFixed(1)} км`;
 function openFind() {
-  closeCard(); $('#find').hidden = false; const q = $('#find input'); q.value = ''; renderFind();
+  closeCard(); pushOv(); $('#find').hidden = false; const q = $('#find input'); q.value = ''; renderFind();
   setTimeout(() => q.focus(), 50);
   if (!myLL) locate(() => renderFind());
 }
@@ -373,8 +383,19 @@ document.querySelectorAll('.city button').forEach(b => b.onclick = () => {
   closeCard(); clearRoute(); map.setView(CITIES[city].center, CITIES[city].zoom); draw(); intro();
 });
 
+// ── «Назад» на телефоне закрывает открытое окно, а не уводит с сайта
+function pushOv(hash) {
+  if (!history.state?.ov) history.pushState({ ov: 1 }, '', hash || location.pathname);
+  else if (hash) history.replaceState({ ov: 1 }, '', hash);
+}
+addEventListener('popstate', () => {
+  const open = !$('#card').hidden || !$('#panel').hidden || !$('#find').hidden;
+  if (!open) return history.back(); // закрывать нечего — уходим, как обычно
+  closeCard(); $('#panel').hidden = true; $('#find').hidden = true;
+});
+
 // ── Панели
-const panel = (html, view = '') => { closeCard(); const b = $('#panelBody'); b.innerHTML = html; b.dataset.view = view; b.onclick = null; $('#panel').hidden = false; b.parentElement.scrollTop = 0; };
+const panel = (html, view = '') => { closeCard(); pushOv(); const b = $('#panelBody'); b.innerHTML = html; b.dataset.view = view; b.onclick = null; $('#panel').hidden = false; b.parentElement.scrollTop = 0; };
 $('.panel-x').onclick = () => { $('#panel').hidden = true; };
 const showTips = () => { panel(`<button class="back" data-back>← Меню</button><h2>Инструктаж</h2><p class="hint">Из ваших же рилсов</p>
   ${Object.entries(TIPS).map(([g, list]) => `<section class="day"><h3>${g}</h3><ul class="tips">${list.map(([t, c]) =>
@@ -401,7 +422,7 @@ function start() {
   $('#pick').hidden = true; $('#app').hidden = false;
   $('#who').textContent = me;
   map.invalidateSize(); map.setView(CITIES[city].center, CITIES[city].zoom);
-  draw(); intro();
+  draw(); intro(); setTimeout(openWanted, 300);
 }
 const BUILTIN = PLACES.length;
 function syncCustom() {
@@ -457,6 +478,13 @@ $('#route').addEventListener('click', e => { if (e.target.closest('.r-x') && pic
 
 initExtras({ map, $, esc, svg, panel, showPlan, showTips, openCard, toast, openFind, PLACES, CATS, CREW,
   getState: () => state, getMe: () => me, getCity: () => city });
-initStore(s => { state = s; syncCustom(); draw(); if (openId) openCard(openId); if (!$('#panel').hidden && $('#panelBody').dataset.view === 'plan') showPlan(); onState(); });
+let wanted = location.hash.match(/p=([\w-]+)/)?.[1]; // открыли по ссылке на место
+function openWanted() {
+  const p = wanted && PLACES.find(x => x.id === wanted); if (!p || $('#app').hidden) return;
+  wanted = null;
+  if (p.city !== city) document.querySelector(`.city button[data-city="${p.city}"]`).click();
+  map.setView(p.ll, 16); openCard(p.id); draw();
+}
+initStore(s => { state = s; syncCustom(); draw(); openWanted(); if (openId) openCard(openId); if (!$('#panel').hidden && $('#panelBody').dataset.view === 'plan') showPlan(); onState(); });
 if (me && CREW.includes(me)) start();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');

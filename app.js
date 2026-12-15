@@ -1,8 +1,8 @@
-import { PLACES, CATS, CITIES, CREW, TIPS, BASE, svg } from './places.js?v=14';
-import { SEVEN } from './seven.js?v=14';
-import { ADDR } from './addresses.js?v=14';
-import { initExtras, onState, cardExtras, bindCardExtras } from './extras.js?v=14';
-import { initStore, toggleVote, setDay, addPlace, removePlace } from './store.js?v=14';
+import { PLACES, CATS, CITIES, CREW, TIPS, BASE, svg } from './places.js?v=16';
+import { SEVEN } from './seven.js?v=16';
+import { ADDR } from './addresses.js?v=16';
+import { initExtras, onState, cardExtras, bindCardExtras } from './extras.js?v=16';
+import { initStore, toggleVote, setDay, addPlace, removePlace } from './store.js?v=16';
 
 const $ = s => document.querySelector(s);
 const DAYS = 16; // ~1,5 недели Пхукет + 5 дней Бангкок
@@ -27,11 +27,12 @@ $('#who').onclick = () => { $('#app').hidden = true; $('#pick').hidden = false; 
 const map = L.map('map', { zoomControl: false, attributionControl: true });
 map.attributionControl.setPrefix(false);
 // До 16 зума — чистая Esri Canvas (без границ и паромных пунктиров), глубже — OSM: у Esri там нет тайлов.
+// До 16 зума — Esri Canvas + её слой подписей, глубже — OSM (у Esri там нет тайлов). Всё перекрашено фильтром в ночной неон.
+const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/';
 const neon = L.layerGroup([
-  L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
-    { attribution: '© Esri', maxZoom: 16, className: 'esri' }),
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-    { attribution: '© OpenStreetMap', minZoom: 17, maxZoom: 19, className: 'osm' })]);
+  L.tileLayer(ESRI + 'World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', { attribution: '© Esri', maxZoom: 16, className: 'esri' }),
+  L.tileLayer(ESRI + 'World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', { maxZoom: 16, className: 'esri-ref' }),
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap', minZoom: 17, maxZoom: 19, className: 'osm' })]);
 const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
   { attribution: '© Esri', maxZoom: 19 });
 neon.addTo(map);
@@ -94,7 +95,7 @@ function draw() {
           : map.fitBounds(L.latLngBounds(items.map(p => p.ll)), { padding: [90, 90], maxZoom: 18 })).addTo(marks);
     }
     const p = items[0], n = Object.keys(state.votes[p.id] || {}).length;
-    const html = `<div class="mark ${p.approx ? 'approx' : ''} ${n === CREW.length ? 'all' : ''} ${p.id === openId ? 'on' : ''} ${Object.keys(state.been?.[p.id] || {}).length ? 'been' : ''}" style="--c:${CATS[p.cat].color}">${svg(CATS[p.cat].icon)}${n ? stars(n) : ''}</div>`;
+    const html = `<div class="mark ${p.approx ? 'approx' : ''} ${n === CREW.length ? 'all' : n >= 3 ? 'hot' : n ? '' : 'cold'} ${p.id === openId ? 'on' : ''} ${Object.keys(state.been?.[p.id] || {}).length ? 'been' : ''}" style="--c:${CATS[p.cat].color}">${svg(CATS[p.cat].icon)}${n ? stars(n) : ''}<span class="nm">${esc(p.name)}</span></div>`;
     L.marker(p.ll, { title: p.name, icon: L.divIcon({ className: '', html, iconSize: [44, 44], iconAnchor: [22, 22] }) })
       .on('click', e => { $('.mark.on')?.classList.remove('on'); e.target.getElement().firstChild.classList.add('on'); openCard(p.id); }).addTo(marks);
   });
@@ -120,58 +121,116 @@ function pickFrom(items) {
 
 // ── Карточка: досье миссии
 function openCard(id) {
+  const card = $('#card');
+  pushOv('#p=' + id);
+  const size = id === openId && !card.hidden ? card.dataset.size : 'peek'; // перерисовка не сворачивает шторку
   openId = id;
   const p = PLACES.find(x => x.id === id), c = p && CATS[p.cat];
   if (!p) return closeCard(); // место удалили, пока карточка была открыта
   const fans = Object.keys(state.votes[id] || {});
   const mine = fans.includes(me);
   const day = state.plan[id] || 0;
-  const card = $('#card');
+  const far = p.city === BASE.city ? (p.cat === 'trip' ? 'На лодке с пирса' : fromBase(p.ll)) : '';
   card.style.setProperty('--c', c.color);
+  card.dataset.size = size;
   card.innerHTML = `
+    <button class="grip" aria-label="${size === 'full' ? 'Свернуть' : 'Развернуть'} карточку"></button>
     <button class="x" aria-label="Закрыть">✕</button>
     ${fans.length === CREW.length ? '<div class="gang">Вся банда в деле</div>' : ''}
     <span class="tag">${svg(c.icon, 18)} ${c.name}</span>
     <h2>${esc(p.name)}</h2>
-    <p>${esc(p.note)}</p>
-    ${p.g ? `<p class="dist">Google: ${p.g}</p>` : ''}
-    ${p.city === BASE.city ? `<p class="dist">${p.cat === "trip" ? "Добираться на лодке: трансфер от отеля до пирса и катер" : fromBase(p.ll)}</p>` : ''}
-    ${ADDR[p.id] ? `<div class="addr"><span>${esc(p.name)}, ${esc(ADDR[p.id])}</span><button class="copy">Скопировать</button></div>` : ''}
-    ${p.approx ? '<p class="warn">Точка примерная — проверь перед поездкой</p>' : ''}
-    ${p.pros || p.cons ? `<div class="pc">${p.pros ? `<span><b>Хвалят:</b> ${esc(p.pros)}</span>` : ''}${p.cons ? `<span><b>Жалуются:</b> ${esc(p.cons)}</span>` : ''}</div>` : ''}
+    <p class="meta">${[p.g && `Google ${p.g}`, far].filter(Boolean).join(' · ')}</p>
     <div class="row">
       <button class="vote" aria-pressed="${mine}">${mine ? 'Я в деле' : 'Хочу'}</button>
-      <span class="who-in">${stars(fans.length)} ${fans.length ? esc(fans.join(', ')) : 'Пока никто не вписался'}</span>
+      <button class="go">Маршрут</button>
     </div>
-    ${cardExtras(p)}
-    <p class="days-l">День в плане</p>
-    <div class="days" role="group" aria-label="День в плане">${Array.from({ length: DAYS }, (_, i) =>
-      `<button data-d="${i + 1}" aria-pressed="${day === i + 1}">${i + 1}</button>`).join('')}</div>
-    <div class="row links">
-      <button class="go">Проложить маршрут</button>
-      ${p.reel ? `<a href="${reelUrl(p.reel)}" target="_blank" rel="noopener">Открыть рилс</a>` : ''}
-      ${/^https:\/\//.test(p.link || "") ? `<a href="${esc(p.link)}" target="_blank" rel="noopener">Google Карты</a>` : ''}
-    </div>
-    ${p.custom ? `<p class="by">Добавил ${esc(p.by)} · <button class="del">Удалить место</button></p>` : ''}`;
+    <p class="who-in">${stars(fans.length)} ${fans.length ? esc(fans.join(', ')) : 'Пока никто не вписался'}</p>
+    <button class="more-btn">Подробнее</button>
+    <div class="more">
+      <p class="note">${esc(p.note)}</p>
+      ${ADDR[p.id] ? `<div class="addr"><span>${esc(p.name)}, ${esc(ADDR[p.id])}</span><button class="copy">Скопировать</button></div>` : ''}
+      ${p.approx ? '<p class="warn">Точка примерная — проверь перед поездкой</p>' : ''}
+      ${p.pros || p.cons ? `<div class="pc">${p.pros ? `<span><b>Хвалят:</b> ${esc(p.pros)}</span>` : ''}${p.cons ? `<span><b>Жалуются:</b> ${esc(p.cons)}</span>` : ''}</div>` : ''}
+      ${cardExtras(p)}
+      <details class="plan-d"><summary>${day ? `В плане: день ${day}` : 'Добавить в план'}</summary>
+        <div class="days" role="group" aria-label="День в плане">${Array.from({ length: DAYS }, (_, i) =>
+          `<button data-d="${i + 1}" aria-pressed="${day === i + 1}">${i + 1}</button>`).join('')}</div></details>
+      <div class="row links"><button class="share">Поделиться</button>
+        ${p.reel ? `<a href="${reelUrl(p.reel)}" target="_blank" rel="noopener">Открыть рилс</a>` : ''}
+        ${/^https:\/\//.test(p.link || '') ? `<a href="${esc(p.link)}" target="_blank" rel="noopener">Google Карты</a>` : ''}
+      </div>
+      ${p.custom ? `<p class="by">Добавил ${esc(p.by)} · <button class="del">Удалить место</button></p>` : ''}
+    </div>`;
   card.classList.remove('out'); card.hidden = false;
   document.body.classList.add('card-open');
   card.querySelector('.x').onclick = closeCard;
-  card.querySelector('.vote').onclick = () => { openCard.boom = !mine; toggleVote(id, me); };
+  card.querySelector('.grip').onclick = () => sheet(card.dataset.size === 'full' ? 'peek' : 'full');
+  card.querySelector('.more-btn').onclick = () => sheet('full');
+  card.querySelector('.vote').onclick = () => {
+    openCard.boom = !mine; toggleVote(id, me);
+    toast(mine ? 'Убрал из «Хочу»' : 'Ты вписался', null, !mine);
+  };
   // Большой штамп на весь экран: когда банда только что собралась или впервые открыл такое место.
   if (fans.length === CREW.length && (openCard.boom || !bigStamp.seen.has(id))) bigStamp(id);
   if (openCard.boom) { card.querySelector('.vote').classList.add('boom'); openCard.boom = false; }
-  card.querySelector('.days').onclick = e => { const d = +e.target.dataset.d; if (d) setDay(id, d === day ? 0 : d); };
+  card.querySelector('.days').onclick = e => {
+    const d = +e.target.dataset.d; if (!d) return;
+    setDay(id, d === day ? 0 : d); toast(d === day ? 'Убрано из плана' : `Добавлено в план: день ${d}`);
+  };
   card.querySelector('.go').onclick = () => route(p);
+  card.querySelector('.share').onclick = async () => {
+    const url = location.origin + location.pathname + '#p=' + id;
+    try { await navigator.share({ title: p.name, text: `${p.name} — глянь на карте банды`, url }); }
+    catch (e) { if (e.name === 'AbortError') return; try { await navigator.clipboard.writeText(url); toast('Ссылка скопирована'); } catch { prompt('Ссылка на место:', url); } }
+  };
   bindCardExtras(card, p);
   const del = card.querySelector('.del');
-  if (del) del.onclick = () => { if (confirm(`Удалить «${p.name}» с карты у всех?`)) { closeCard(); removePlace(id); } };
+  if (del) del.onclick = () => { const was = state.custom[id]; closeCard(); removePlace(id); toast(`«${p.name}» удалено`, () => addPlace(id, was)); };
   const cp = card.querySelector('.copy');
   if (cp) cp.onclick = async () => {
     const t = cp.previousElementSibling.textContent;
     try { await navigator.clipboard.writeText(t); } catch { const r = document.createRange(); r.selectNodeContents(cp.previousElementSibling); getSelection().removeAllRanges(); getSelection().addRange(r); document.execCommand('copy'); }
     cp.textContent = 'Скопировано'; cp.classList.add('done'); setTimeout(() => { cp.textContent = 'Скопировать'; cp.classList.remove('done'); }, 1800);
   };
-  card.querySelector(`.days [aria-pressed="true"]`)?.scrollIntoView({ inline: 'center', block: 'nearest' });
+  if (!localStorage.getItem('tush-hint-swipe') && matchMedia('(pointer: coarse)').matches) {
+    localStorage.setItem('tush-hint-swipe', '1'); toast('Свайп влево-вправо — соседние места');
+  }
+}
+function sheet(size) {
+  const card = $('#card'); card.dataset.size = size; card.scrollTop = 0;
+  card.querySelector('.grip')?.setAttribute('aria-label', `${size === 'full' ? 'Свернуть' : 'Развернуть'} карточку`);
+}
+// Соседи — места той же категории, по порядку с запада на восток: свайп влево ведёт восточнее.
+function neighbour(step) {
+  const p = PLACES.find(x => x.id === openId); if (!p) return;
+  const list = PLACES.filter(x => x.city === p.city && x.cat === p.cat).sort((a, b) => a.ll[1] - b.ll[1]);
+  const n = list[(list.indexOf(p) + step + list.length) % list.length];
+  if (n === p) return;
+  const card = $('#card'), size = card.dataset.size;
+  card.classList.remove('swap-l', 'swap-r'); void card.offsetWidth; card.classList.add(step > 0 ? 'swap-l' : 'swap-r');
+  openCard(n.id); sheet(size); map.panTo(n.ll); draw();
+}
+{ // жесты на шторке: вверх — развернуть, вниз — свернуть/закрыть, вбок — соседнее место
+  const card = $('#card'); let x0, y0, top0;
+  card.addEventListener('touchstart', e => { if (e.target.closest('.days, .photos')) return (x0 = null);
+    x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; top0 = card.scrollTop; }, { passive: true });
+  card.addEventListener('touchend', e => {
+    if (x0 == null) return;
+    const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
+    if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.5) return neighbour(dx < 0 ? 1 : -1);
+    if (dy < -50 && card.dataset.size === 'peek') return sheet('full');
+    if (dy > 60 && top0 <= 0) card.dataset.size === 'full' ? sheet('peek') : closeCard();
+  }, { passive: true });
+}
+// Подтверждение снизу: короткое сообщение, а для удаления — кнопка «Вернуть».
+function toast(msg, undo, party) {
+  const t = $('#toast'); clearTimeout(toast.t);
+  t.innerHTML = `<span>${esc(msg)}</span>${undo ? '<button>Вернуть</button>' : ''}`;
+  t.classList.toggle('party', !!party);
+  t.hidden = false; t.classList.remove('in'); void t.offsetWidth; t.classList.add('in');
+  if (undo) t.querySelector('button').onclick = () => { undo(); t.hidden = true; };
+  toast.t = setTimeout(() => (t.hidden = true), undo ? 5000 : 2200);
+  navigator.vibrate?.(12);
 }
 function bigStamp(id) {
   bigStamp.seen.add(id);
@@ -181,7 +240,7 @@ function bigStamp(id) {
 }
 bigStamp.seen = new Set();
 function closeCard() {
-  const c = $('#card'); openId = null; document.body.classList.remove('card-open'); $('.mark.on')?.classList.remove('on');
+  const c = $('#card'); openId = null; if (location.hash) history.replaceState(history.state, '', location.pathname); document.body.classList.remove('card-open'); $('.mark.on')?.classList.remove('on');
   if (c.hidden) return;
   c.classList.add('out'); setTimeout(() => { if (c.classList.contains('out')) { c.hidden = true; c.classList.remove('out'); } }, 180);
 }
@@ -212,8 +271,11 @@ function route(p) {
         const rt = mode === 'walk' ? walk : car;
         const line = rt.geometry.coordinates.map(([lng, lat]) => [lat, lng]);
         routeLayer.clearLayers();
-        L.polyline(line, { color: '#1A0B33', weight: 10, opacity: .8 }).addTo(routeLayer);
-        L.polyline(line, { color: CATS[p.cat]?.color || '#00A862', weight: 5, dashArray: mode === 'walk' ? '1 10' : '12 8', lineCap: 'round' }).addTo(routeLayer);
+        const col = CATS[p.cat]?.color || '#00A862';
+        L.polyline(line, { color: col, weight: 18, opacity: .22, className: 'rt-glow' }).addTo(routeLayer);
+        L.polyline(line, { color: '#1A0B33', weight: 9, opacity: .9 }).addTo(routeLayer);
+        L.polyline(line, { color: col, weight: 5, lineCap: 'round' }).addTo(routeLayer);
+        L.polyline(line, { color: '#fff', weight: 3, opacity: .9, lineCap: 'round', dashArray: mode === 'walk' ? '1 14' : '2 22', className: 'rt-flow' }).addTo(routeLayer);
         L.marker(me, { zIndexOffset: 1000, interactive: false, icon: L.divIcon({ className: '', html: '<div class="you">Ты</div>', iconSize: [44, 44], iconAnchor: [22, 22] }) }).addTo(routeLayer);
         map.fitBounds(L.latLngBounds(line), { paddingTopLeft: [40, 260], paddingBottomRight: [150, 40] });
         const btn = (m, rt, label) => ok(rt) ? `<button class="mode" data-m="${m}" aria-pressed="${mode === m}">${label} · ${min(rt)}</button>` : '';
@@ -229,6 +291,59 @@ function route(p) {
   { enableHighAccuracy: true, timeout: 10000 });
 }
 
+// ── Где я
+const youLayer = L.layerGroup().addTo(map);
+let myLL = null;
+const youIcon = L.divIcon({ className: '', html: '<div class="you">Ты</div>', iconSize: [44, 44], iconAnchor: [22, 22] });
+const nearThai = ll => Object.values(CITIES).some(c => map.distance(ll, c.center) < 150000);
+function locate(then) {
+  if (!navigator.geolocation) return toast('Телефон не отдаёт геопозицию');
+  $('#locate').classList.add('busy');
+  navigator.geolocation.getCurrentPosition(pos => {
+    $('#locate').classList.remove('busy');
+    myLL = [pos.coords.latitude, pos.coords.longitude];
+    youLayer.clearLayers(); L.marker(myLL, { interactive: false, zIndexOffset: 1000, icon: youIcon }).addTo(youLayer);
+    then(myLL);
+  }, () => { $('#locate').classList.remove('busy'); toast('Разреши геопозицию в настройках браузера'); },
+  { enableHighAccuracy: true, timeout: 10000, maximumAge: 30000 });
+}
+$('#locate').onclick = () => locate(ll => {
+  if (!nearThai(ll)) return toast('Ты пока далеко от Таиланда');
+  const c = ll[0] > 10 ? 'bangkok' : 'phuket';
+  if (c !== city) document.querySelector(`.city button[data-city="${c}"]`).click();
+  map.setView(ll, 16);
+});
+
+// ── Поиск и «Рядом»: пустой запрос — ближайшие места, иначе — поиск по всем городам
+const m2 = m => m < 1000 ? `${Math.round(m / 10) * 10} м` : `${(m / 1000).toFixed(1)} км`;
+function openFind() {
+  closeCard(); pushOv(); $('#find').hidden = false; const q = $('#find input'); q.value = ''; renderFind();
+  setTimeout(() => q.focus(), 50);
+  if (!myLL) locate(() => renderFind());
+}
+function renderFind() {
+  const q = $('#find input').value.trim().toLowerCase();
+  const from = myLL && nearThai(myLL) ? myLL : city === BASE.city ? BASE.ll : CITIES[city].center;
+  const label = from === myLL ? 'от тебя' : from === BASE.ll ? 'от базы' : 'от центра';
+  let list = q ? PLACES.filter(p => (p.name + ' ' + p.note + ' ' + CATS[p.cat].name).toLowerCase().includes(q))
+    : PLACES.filter(p => p.city === city);
+  list = list.map(p => [p, map.distance(from, p.ll)]).sort((a, b) => a[1] - b[1]).slice(0, q ? 30 : 15);
+  $('#find .find-h').textContent = q ? (list.length ? `Нашлось: ${list.length}` : 'Ничего не нашлось. Попробуй по-английски: «beach», «market»')
+    : `Ближе всего ${label}`;
+  $('#find ul').innerHTML = list.map(([p, d]) => `<li style="--c:${CATS[p.cat].color}"><button data-id="${p.id}">${svg(CATS[p.cat].icon, 20)}
+    <span><b>${esc(p.name)}</b><small>${CATS[p.cat].name}${p.city !== city ? ` · ${CITIES[p.city].name}` : ''}</small></span><em>${m2(d)}</em></button></li>`).join('');
+}
+$('#find input').oninput = renderFind;
+$('#find .find-x').onclick = () => ($('#find').hidden = true);
+$('#find ul').onclick = e => {
+  const b = e.target.closest('[data-id]'); if (!b) return;
+  const p = PLACES.find(x => x.id === b.dataset.id);
+  $('#find').hidden = true;
+  if (p.city !== city) document.querySelector(`.city button[data-city="${p.city}"]`).click();
+  if (!shown.has(p.cat)) { shown.add(p.cat); syncCats(); }
+  map.setView(p.ll, 16); openCard(p.id); draw();
+};
+
 // ── Заставка миссии при смене города
 function intro() {
   $('#map').classList.add('fresh'); setTimeout(() => $('#map').classList.remove('fresh'), 1400);
@@ -240,12 +355,26 @@ function intro() {
 }
 
 // ── Фильтры и город
-$('#cats').innerHTML = Object.entries(CATS).map(([k, c]) =>
+$('#cats').innerHTML = `<button class="find-btn" aria-label="Поиск и места рядом">${svg('M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4', 20)}</button>` + Object.entries(CATS).map(([k, c]) =>
   `<button data-k="${k}" aria-pressed="true" style="--c:${c.color}">${svg(c.icon, 18)} ${c.name}</button>`).join('');
+let pressT, longDone = false;
+const syncCats = () => document.querySelectorAll('#cats [data-k]').forEach(b => b.setAttribute('aria-pressed', shown.has(b.dataset.k)));
+function solo(k) {
+  const back = shown.size === 1 && shown.has(k);
+  shown = back ? new Set(Object.keys(CATS)) : new Set([k]);
+  syncCats(); draw(); toast(back ? 'Снова все категории' : `Только «${CATS[k].name}». Удержи ещё раз — вернуть все`);
+}
+$('#cats').addEventListener('pointerdown', e => { const b = e.target.closest('[data-k]'); if (!b) return;
+  longDone = false; pressT = setTimeout(() => { longDone = true; solo(b.dataset.k); }, 450); });
+['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => $('#cats').addEventListener(ev, () => clearTimeout(pressT)));
+$('#cats').oncontextmenu = e => e.preventDefault();
 $('#cats').onclick = e => {
-  const b = e.target.closest('button'); if (!b) return;
+  if (e.target.closest('.find-btn')) return openFind();
+  const b = e.target.closest('[data-k]'); if (!b) return;
+  if (longDone) return (longDone = false);
   const k = b.dataset.k; shown.has(k) ? shown.delete(k) : shown.add(k);
   b.setAttribute('aria-pressed', shown.has(k)); draw();
+  if (!localStorage.getItem('tush-hint-solo')) { localStorage.setItem('tush-hint-solo', '1'); toast('Совет: удержи категорию — останется только она'); }
 };
 document.querySelectorAll('.city button').forEach(b => b.onclick = () => {
   if (b.dataset.city === city) return;
@@ -254,8 +383,19 @@ document.querySelectorAll('.city button').forEach(b => b.onclick = () => {
   closeCard(); clearRoute(); map.setView(CITIES[city].center, CITIES[city].zoom); draw(); intro();
 });
 
+// ── «Назад» на телефоне закрывает открытое окно, а не уводит с сайта
+function pushOv(hash) {
+  if (!history.state?.ov) history.pushState({ ov: 1 }, '', hash || location.pathname);
+  else if (hash) history.replaceState({ ov: 1 }, '', hash);
+}
+addEventListener('popstate', () => {
+  const open = !$('#card').hidden || !$('#panel').hidden || !$('#find').hidden;
+  if (!open) return history.back(); // закрывать нечего — уходим, как обычно
+  closeCard(); $('#panel').hidden = true; $('#find').hidden = true;
+});
+
 // ── Панели
-const panel = (html, view = '') => { closeCard(); const b = $('#panelBody'); b.innerHTML = html; b.dataset.view = view; b.onclick = null; $('#panel').hidden = false; b.parentElement.scrollTop = 0; };
+const panel = (html, view = '') => { closeCard(); pushOv(); const b = $('#panelBody'); b.innerHTML = html; b.dataset.view = view; b.onclick = null; $('#panel').hidden = false; b.parentElement.scrollTop = 0; };
 $('.panel-x').onclick = () => { $('#panel').hidden = true; };
 const showTips = () => { panel(`<button class="back" data-back>← Меню</button><h2>Инструктаж</h2><p class="hint">Из ваших же рилсов</p>
   ${Object.entries(TIPS).map(([g, list]) => `<section class="day"><h3>${g}</h3><ul class="tips">${list.map(([t, c]) =>
@@ -282,7 +422,7 @@ function start() {
   $('#pick').hidden = true; $('#app').hidden = false;
   $('#who').textContent = me;
   map.invalidateSize(); map.setView(CITIES[city].center, CITIES[city].zoom);
-  draw(); intro();
+  draw(); intro(); setTimeout(openWanted, 300);
 }
 const BUILTIN = PLACES.length;
 function syncCustom() {
@@ -336,8 +476,15 @@ map.on('click', e => {
 });
 $('#route').addEventListener('click', e => { if (e.target.closest('.r-x') && picking) { picking = null; document.body.classList.remove('picking'); } });
 
-initExtras({ map, $, esc, svg, panel, showPlan, showTips, openCard, PLACES, CATS, CREW,
+initExtras({ map, $, esc, svg, panel, showPlan, showTips, openCard, toast, openFind, PLACES, CATS, CREW,
   getState: () => state, getMe: () => me, getCity: () => city });
-initStore(s => { state = s; syncCustom(); draw(); if (openId) openCard(openId); if (!$('#panel').hidden && $('#panelBody').dataset.view === 'plan') showPlan(); onState(); });
+let wanted = location.hash.match(/p=([\w-]+)/)?.[1]; // открыли по ссылке на место
+function openWanted() {
+  const p = wanted && PLACES.find(x => x.id === wanted); if (!p || $('#app').hidden) return;
+  wanted = null;
+  if (p.city !== city) document.querySelector(`.city button[data-city="${p.city}"]`).click();
+  map.setView(p.ll, 16); openCard(p.id); draw();
+}
+initStore(s => { state = s; syncCustom(); draw(); openWanted(); if (openId) openCard(openId); if (!$('#panel').hidden && $('#panelBody').dataset.view === 'plan') showPlan(); onState(); });
 if (me && CREW.includes(me)) start();
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
