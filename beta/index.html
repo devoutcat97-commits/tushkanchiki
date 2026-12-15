@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1A0B33">
+<title>Тушканчики в Таиланде</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@600;900&family=Caveat:wght@700&family=Rubik:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="style.css?v=15">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Тушканчики">
+</head>
+<body>
+
+<!-- Выбор персонажа -->
+<section id="pick" class="pick">
+  <div class="pick-sky">
+    <div class="pick-sun" aria-hidden="true"></div>
+    <h1 class="logo"><span>Тушканчики</span><span>в Таиланде</span></h1>
+  </div>
+  <div class="pick-board">
+    <p class="pick-sub">Кто держит телефон?</p>
+    <div id="crew" class="crew"></div>
+    <p class="pick-foot">Что было в Тайланде, остаётся в Тайланде</p>
+  </div>
+</section>
+
+<main id="app" hidden>
+  <div id="map" class="map" aria-label="Карта мест"></div>
+
+  <header class="hud">
+    <div class="stamp">Тушканчики<small>в Таиланде</small></div>
+    <div class="city" role="tablist">
+      <button role="tab" data-city="phuket" aria-selected="true">Пхукет</button>
+      <button role="tab" data-city="bangkok" aria-selected="false">Бангкок</button>
+    </div>
+    <button id="who" class="who" title="Сменить персонажа"></button>
+  </header>
+
+  <nav id="cats" class="cats" aria-label="Фильтр категорий"></nav>
+
+  <div class="tools">
+    <button id="locate" class="tool tool-round" aria-label="Показать, где я"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
+    <button id="layer" class="tool">Спутник</button>
+    <button id="addPlace" class="tool tool-add">+ Место</button>
+    <button id="openMenu" class="tool tool-menu">Меню</button>
+  </div>
+
+  <article id="card" class="card" hidden></article>
+  <div id="route" class="route" hidden role="status"></div>
+  <div id="toast" class="toast" hidden role="status" aria-live="polite"></div>
+  <div id="find" class="find" hidden role="dialog" aria-label="Поиск мест">
+    <div class="find-bar"><input type="search" placeholder="Найти место: пад-тай, пляж, рынок…" aria-label="Поиск по местам" enterkeyhint="search"><button class="find-x" aria-label="Закрыть поиск">✕</button></div>
+    <p class="find-h"></p>
+    <ul class="find-list"></ul>
+  </div>
+  <div id="intro" class="intro" hidden aria-live="polite"></div>
+
+  <aside id="panel" class="panel" hidden>
+    <button class="panel-x" aria-label="Закрыть">✕</button>
+    <div id="panelBody"></div>
+  </aside>
+</main>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script type="module" src="app.js?v=15"></script>
+</body>
+</html>
