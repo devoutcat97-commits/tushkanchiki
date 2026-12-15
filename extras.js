@@ -1,5 +1,5 @@
 // Меню и всё, что в нём: касса, «мы здесь», разговорник, колесо, миссии; плюс «был здесь» и фото в карточке.
-import { put, savePhoto, loadPhoto, deletePhoto } from './store.js?v=17';
+import { put, savePhoto, loadPhoto, deletePhoto } from './store.js?v=18';
 
 let X; // контекст из app.js: { map, $, esc, svg, panel, getState, getMe, getCity, openCard, PLACES, CATS, CREW }
 const ago = t => { const m = Math.round((Date.now() - t) / 60000);
@@ -30,7 +30,7 @@ const TILES = [
   ['plan', 'План', 'По дням'], ['kassa', 'Касса', 'Кто кому должен'], ['here', 'Мы здесь', 'Где банда'],
   ['wheel', 'Куда сегодня?', 'Крутануть'], ['missions', 'Миссии', 'Ачивки банды'], ['phrases', 'Разговорник', 'Тайский для выживания'],
   ['drinks', 'Счётчик', 'Сколько выпито'], ['paper', 'Газета дня', 'Первая полоса'],
-  ['tips', 'Лайфхаки', 'Из рилсов'], ['near', 'Рядом', 'Что поблизости']];
+  ['tips', 'Лайфхаки', 'Из рилсов']];
 // Что нового от других: самое свежее время по разделу (свои действия не считаем)
 function fresh() {
   const st = X.getState(), me = X.getMe(), out = {};
@@ -105,7 +105,7 @@ function showKassa() {
         `<label><input type="checkbox" name="s" value="${n}" checked><span>${n}</span></label>`).join('')}</fieldset>
       <button class="go">Записать</button>
     </form>
-    ${moves.length ? `<h3 class="sub">Кто кому переводит</h3><ul class="moves">${moves.join('')}</ul>` : list.length ? '<p class="sub">Все в расчёте 🤝</p>' : ''}
+    ${moves.length ? `<h3 class="sub">Кто кому переводит</h3><ul class="moves">${moves.join('')}</ul>` : list.length ? '<p class="sub">Все в расчёте</p>' : ''}
     ${list.length ? `<h3 class="sub">Траты</h3><ul class="spent">${list.map(([id, e]) =>
       `<li><div><b>${X.esc(e.what || 'Без названия')}</b><small>${X.esc(e.by)} · на ${e.split.length === X.CREW.length ? 'всех' : e.split.map(X.esc).join(', ')} · ${ago(e.t)}</small></div>
        <span>${baht(e.amt)}</span><button data-del="${id}" aria-label="Удалить трату">✕</button></li>`).join('')}</ul>` : ''}`, 'kassa');
@@ -247,7 +247,7 @@ function showMissions() {
       return X.toast(secDone ? 'Отметка снята' : 'Тайная миссия выполнена. Тссс', null, !secDone); }
     const id = e.target.closest('[data-m]')?.dataset.m;
     if (!id) return; const off = done[id]?.[me];
-    put(['missions', id, me], off ? undefined : Date.now()); X.toast(off ? 'Отметка снята' : 'Миссия выполнена!', null, !off); });
+    put(['missions', id, me], off ? undefined : Date.now()); X.toast(off ? 'Отметка снята' : 'Миссия выполнена', null, !off); });
 }
 
 // ── Карточка места: «Был здесь» и фото
@@ -309,17 +309,19 @@ const TRIP0 = new Date(2027, 0, 25); // первый день на Пхукет�
 const tripDay = () => Math.max(1, Math.floor((Date.now() - TRIP0) / 864e5) + 1);
 
 // ── Счётчик выпитого: общий рейтинг за всю поездку
-const DRINKS = [['beer', 'Пиво', '🍺'], ['cocktail', 'Коктейль', '🍹'], ['shot', 'Шот', '🥃'], ['bucket', 'Ведёрко', '🪣'], ['water', 'Вода', '💧']];
+const DRINKS = [['beer', 'Пиво'], ['cocktail', 'Коктейль'], ['shot', 'Шот'], ['bucket', 'Ведёрко'], ['water', 'Вода']];
+const DICON = {"beer": "M6 6h9v14H6zM15 9h2a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2h-2M9 10v6M12 10v6", "cocktail": "M4 4h16l-8 9zM12 13v7M8 20h8", "shot": "M6 5h12l-2 15H8zM7 10h10", "bucket": "M4 8h16l-2 12H6zM7 8a5 5 0 0 1 10 0", "water": "M12 3s6 7 6 11a6 6 0 0 1-12 0c0-4 6-11 6-11z"};
+const dIcon = (k, s = 26) => X.svg(DICON[k], s);
 const total = (n, kind) => Object.values(X.getState().drinks?.[n] || {}).reduce((s, d) => s + (kind ? d[kind] || 0 : Object.entries(d).filter(([k]) => k !== 'water').reduce((a, [, v]) => a + v, 0)), 0);
 function showDrinks() {
   const st = X.getState(), me = X.getMe(), day = st.drinks?.[me]?.[today()] || {};
   const board = X.CREW.map(n => [n, total(n)]).sort((a, b) => b[1] - a[1]);
   X.panel(`${back}<h2>Счётчик</h2><p class="hint">Тапни, когда выпил. Минус — если промахнулся</p>
-    <div class="drinks">${DRINKS.map(([k, t, e]) => `<div class="drink"><button data-d="${k}" aria-label="Плюс ${t}"><span>${e}</span><b>${t}</b><em>${day[k] || 0}</em></button>
+    <div class="drinks">${DRINKS.map(([k, t]) => `<div class="drink"><button data-d="${k}" aria-label="Плюс ${t}"><span>${dIcon(k)}</span><b>${t}</b><em>${day[k] || 0}</em></button>
       <button class="minus" data-m="${k}" aria-label="Минус ${t}" ${day[k] ? '' : 'disabled'}>−</button></div>`).join('')}</div>
     <h3 class="sub">Рейтинг за поездку</h3>
     <ol class="board">${board.map(([n, k], i) => `<li class="${n === me ? 'me' : ''}"><span>${i + 1}</span><b>${X.esc(n)}</b>
-      <small>${DRINKS.slice(0, 4).map(([d, , e]) => total(n, d) ? `${e}${total(n, d)}` : '').join(' ')}</small><em>${k}</em></li>`).join('')}</ol>
+      <small>${DRINKS.slice(0, 4).map(([d, t]) => total(n, d) ? `${t.toLowerCase()} ${total(n, d)}` : '').filter(Boolean).join(', ')}</small><em>${k}</em></li>`).join('')}</ol>
     <p class="hint small">Вода в рейтинг не идёт, но за неё уважение: ${board.map(([n]) => `${X.esc(n)} ${total(n, 'water')}`).join(' · ')}</p>`, 'drinks');
   backHandler(e => {
     const plus = e.target.closest('[data-d]')?.dataset.d, minus = e.target.closest('[data-m]')?.dataset.m, k = plus || minus;

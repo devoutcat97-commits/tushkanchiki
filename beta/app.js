@@ -1,8 +1,8 @@
-import { PLACES, CATS, CITIES, CREW, TIPS, BASE, svg } from './places.js?v=17';
-import { SEVEN } from './seven.js?v=17';
-import { ADDR } from './addresses.js?v=17';
-import { initExtras, onState, cardExtras, bindCardExtras } from './extras.js?v=17';
-import { initStore, toggleVote, setDay, addPlace, removePlace } from './store.js?v=17';
+import { PLACES, CATS, CITIES, CREW, TIPS, BASE, svg } from './places.js?v=18';
+import { SEVEN } from './seven.js?v=18';
+import { ADDR } from './addresses.js?v=18';
+import { initExtras, onState, cardExtras, bindCardExtras } from './extras.js?v=18';
+import { initStore, toggleVote, setDay, addPlace, removePlace } from './store.js?v=18';
 
 const $ = s => document.querySelector(s);
 const DAYS = 16; // ~1,5 недели Пхукет + 5 дней Бангкок
@@ -299,7 +299,7 @@ async function tick(ll) {
   if (!nav) return;
   youLayer.clearLayers(); L.marker(ll, { interactive: false, zIndexOffset: 1000, icon: youIcon }).addTo(youLayer);
   map.setView(ll, Math.max(map.getZoom(), 17), { animate: true });
-  if (map.distance(ll, nav.p.ll) < 25) { stopNav(); routeBar(''); routeLayer.clearLayers(); toast('Прибыли!', null, true); navigator.vibrate?.([80, 60, 80]); return; }
+  if (map.distance(ll, nav.p.ll) < 25) { stopNav(); routeBar(''); routeLayer.clearLayers(); toast('Прибыли', null, true); navigator.vibrate?.([80, 60, 80]); return; }
   const off = Math.min(...nav.line.map(q => map.distance(ll, q)));
   if (off > 60 && !nav.busy) { // сошёл с маршрута — перестраиваем от текущей точки
     nav.busy = true;
@@ -326,8 +326,8 @@ function stopNav() {
 function route(p) {
   closeCard();
   const gmaps = `<a href="https://www.google.com/maps/dir/?api=1&destination=${p.ll.join(',')}" target="_blank" rel="noopener">Google Maps</a>`;
-  if (!navigator.geolocation) return routeBar(`<span>Телефон не отдаёт геопозицию.</span>${gmaps}<button class="r-x">✕</button>`);
-  routeBar(`<span>Ищу, где ты…</span><button class="r-x">✕</button>`);
+  if (!navigator.geolocation) return routeBar(`<span>Телефон не отдаёт геопозицию.</span>${gmaps}<button class="r-x" aria-label="Закрыть">✕</button>`);
+  routeBar(`<span>Ищу, где ты…</span><button class="r-x" aria-label="Закрыть">✕</button>`);
   navigator.geolocation.getCurrentPosition(async pos => {
     const me = [pos.coords.latitude, pos.coords.longitude];
     try {
@@ -353,9 +353,9 @@ function route(p) {
       };
       show(ok(walk) && walk.distance <= 3000 || !ok(car) ? 'walk' : 'car');
     } catch {
-      routeBar(`<span>Отсюда дорогу не построить: ты далеко или туда только по воде.</span>${gmaps}<button class="r-x">✕</button>`);
+      routeBar(`<span>Отсюда дорогу не построить: ты далеко или туда только по воде.</span>${gmaps}<button class="r-x" aria-label="Закрыть">✕</button>`);
     }
-  }, () => routeBar(`<span>Разреши доступ к геопозиции, чтобы построить маршрут.</span>${gmaps}<button class="r-x">✕</button>`),
+  }, () => routeBar(`<span>Разреши доступ к геопозиции, чтобы построить маршрут.</span>${gmaps}<button class="r-x" aria-label="Закрыть">✕</button>`),
   { enableHighAccuracy: true, timeout: 10000 });
 }
 
@@ -456,6 +456,9 @@ function pushOv(hash) {
   if (!history.state?.ov) history.pushState({ ov: 1 }, '', hash || location.pathname);
   else if (hash) history.replaceState({ ov: 1 }, '', hash);
 }
+// Escape на компьютере — то же, что «Назад» на телефоне
+addEventListener('keydown', e => { if (e.key === 'Escape' && (!$('#card').hidden || !$('#panel').hidden || !$('#find').hidden || $('.show-phrase, .show-photo'))) {
+  document.querySelectorAll('.show-phrase, .show-photo').forEach(x => x.remove()); closeCard(); $('#panel').hidden = true; $('#find').hidden = true; } });
 addEventListener('popstate', () => {
   const open = !$('#card').hidden || !$('#panel').hidden || !$('#find').hidden;
   if (!open) return history.back(); // закрывать нечего — уходим, как обычно
@@ -463,7 +466,8 @@ addEventListener('popstate', () => {
 });
 
 // ── Панели
-const panel = (html, view = '') => { closeCard(); pushOv(); const b = $('#panelBody'); b.innerHTML = html; b.dataset.view = view; b.onclick = null; $('#panel').hidden = false; b.parentElement.scrollTop = 0; };
+const panel = (html, view = '') => { closeCard(); pushOv(); const b = $('#panelBody'); b.innerHTML = html; b.dataset.view = view; b.onclick = null; $('#panel').hidden = false; b.parentElement.scrollTop = 0;
+  const h = b.querySelector('h2'); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } }; // фокус в открытую панель
 $('.panel-x').onclick = () => { $('#panel').hidden = true; };
 const showTips = () => { panel(`<button class="back" data-back>← Меню</button><h2>Инструктаж</h2><p class="hint">Из ваших же рилсов</p>
   ${Object.entries(TIPS).map(([g, list]) => `<section class="day"><h3>${g}</h3><ul class="tips">${list.map(([t, c]) =>

@@ -494,14 +494,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .walk-ring { stroke: var(--paper); stroke-width: 1; stroke-dasharray: 3 7; opacity: .28; }
 .walk-t { display: block; translate: -50% -50%; white-space: nowrap; font: 500 10px var(--body); color: var(--paper); opacity: .45; }
 
-.skel { position: fixed; inset: 0; z-index: 499; pointer-events: none; display: grid; place-items: center; }
-.skel i { position: absolute; width: 30px; height: 30px; border-radius: 50%; border: 3px solid var(--teal); opacity: .5; animation: skel 1.2s ease-in-out infinite; }
-.skel i:nth-child(1) { left: 30%; top: 35%; } .skel i:nth-child(2) { left: 55%; top: 42%; animation-delay: .15s; border-color: var(--pink); }
-.skel i:nth-child(3) { left: 40%; top: 55%; animation-delay: .3s; border-color: var(--sticker); } .skel i:nth-child(4) { left: 62%; top: 60%; animation-delay: .45s; }
-.skel i:nth-child(5) { left: 25%; top: 66%; animation-delay: .6s; border-color: var(--pink); } .skel i:nth-child(6) { left: 50%; top: 72%; animation-delay: .75s; }
-.skel i:nth-child(7) { left: 70%; top: 30%; animation-delay: .9s; border-color: var(--sticker); }
-.skel b { position: absolute; bottom: 30%; font: 700 22px var(--hand); color: var(--sticker); }
-@keyframes skel { 50% { transform: scale(1.3); opacity: 1; } }
+.skel { position: fixed; z-index: 520; left: 50%; bottom: max(24px, env(safe-area-inset-bottom)); translate: -50% 0; padding: 8px 14px;
+  background: rgba(26, 11, 51, .9); color: var(--sticker); font: 700 18px var(--hand); border: 2px solid var(--sticker); pointer-events: none;
+  animation: fade .3s ease-out .4s both; }
 
 .days button.stick { animation: stick .45s var(--spring); }
 @keyframes stick { 0% { transform: scale(1.6) rotate(-12deg); } 100% { transform: none; } }
@@ -557,3 +552,10 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .paper p { margin: 0 0 4px; font-size: 13px; line-height: 1.3; }
 .paper .crime { margin-top: 10px; border-top: 1px solid #1b1b1b; padding-top: 8px; }
 .paper .fine { text-align: center; font-size: 11px; margin-top: 10px; opacity: .6; }
+
+/* Проверка: узкие экраны и иконки счётчика */
+@media (max-width: 340px) { .stamp { font-size: 10px; } .stamp small { font-size: 12px; } .hud { gap: 4px; } .city button, .who { padding: 0 5px; font-size: 10px; } }
+.add .two > label, .add input, .add select { min-width: 0; }
+@media (max-width: 360px) { .add .two { grid-template-columns: 1fr; } }
+.drink span { display: grid; color: var(--night); }
+#panelBody h2:focus { outline: none; } /* программный фокус для диктора, кольцо не нужно */
