@@ -1,8 +1,8 @@
-import { PLACES, CATS, CITIES, CREW, TIPS, BASE, svg } from './places.js?v=18';
-import { SEVEN } from './seven.js?v=18';
-import { ADDR } from './addresses.js?v=18';
-import { initExtras, onState, cardExtras, bindCardExtras } from './extras.js?v=18';
-import { initStore, toggleVote, setDay, addPlace, removePlace } from './store.js?v=18';
+import { PLACES, CATS, CITIES, CREW, TIPS, BASE, svg } from './places.js?v=19';
+import { SEVEN } from './seven.js?v=19';
+import { ADDR } from './addresses.js?v=19';
+import { initExtras, onState, cardExtras, bindCardExtras } from './extras.js?v=19';
+import { initStore, toggleVote, setDay, addPlace, removePlace } from './store.js?v=19';
 
 const $ = s => document.querySelector(s);
 const DAYS = 16; // ~1,5 недели Пхукет + 5 дней Бангкок
@@ -37,12 +37,12 @@ const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Wo
   { attribution: '© Esri', maxZoom: 19 });
 neon.addTo(map);
 $('#map').classList.add('neon');
-$('#layer').onclick = () => {
+function toggleLayer() { // вызывается из меню
   const toSat = map.hasLayer(neon);
   map.removeLayer(toSat ? neon : sat); (toSat ? sat : neon).addTo(map);
   $('#map').classList.toggle('neon', !toSat);
-  $('#layer').textContent = toSat ? 'Неон' : 'Спутник';
-};
+  return toSat;
+}
 const marks = L.layerGroup().addTo(map);
 const labels = L.layerGroup().addTo(map);
 // 7-Eleven — мелкие точки, только с 16-го зума, чтобы не засорять общий вид.
@@ -94,9 +94,7 @@ function draw() {
     html: `<div class="base">${svg('M4 11 12 4l8 7M6 9.5V20h12V9.5M10 20v-5h4v5', 16)}<span>База</span></div>`, iconSize: [30, 30], iconAnchor: [15, 15] }) }).addTo(labels);
   stacks(PLACES.filter(p => p.city === city && shown.has(p.cat))).forEach(({ items }) => {
     if (items.length > 1) {
-      const cnt = {}; items.forEach(p => cnt[p.cat] = (cnt[p.cat] || 0) + 1);
-      let acc = 0; const ring = Object.entries(cnt).map(([k, n]) => `${CATS[k].color} ${acc / items.length * 360}deg ${(acc += n) / items.length * 360}deg`).join(',');
-      const html = `<div class="mark stack" style="--c:${CATS[items[0].cat].color};--ring:conic-gradient(${ring})">${items.length}</div>`;
+      const html = `<div class="mark stack" style="--c:${CATS[items[0].cat].color}">${items.length}</div>`;
       return L.marker(items[0].ll, { title: items.map(p => p.name).join(', '), icon: L.divIcon({ className: '', html, iconSize: [44, 44], iconAnchor: [22, 22] }) })
         .on('click', () => map.getZoom() >= 17 ? pickFrom(items)
           : map.fitBounds(L.latLngBounds(items.map(p => p.ll)), { padding: [90, 90], maxZoom: 18 })).addTo(marks);
@@ -151,7 +149,7 @@ function openCard(id) {
       <button class="vote" aria-pressed="${mine}">${mine ? 'Я в деле' : 'Хочу'}</button>
       <button class="go">Маршрут</button>
     </div>
-    <p class="who-in">${stars(fans.length)} ${fans.length ? esc(fans.join(', ')) : 'Пока никто не вписался'}</p>
+    <p class="who-in">${fans.length ? `${stars(fans.length)} ${esc(fans.join(', '))}` : 'Пока никто не вписался'}</p>
     <button class="more-btn">Подробнее</button>
     <div class="more">
       <p class="note">${esc(p.note)}</p>
@@ -548,7 +546,7 @@ map.on('click', e => {
 });
 $('#route').addEventListener('click', e => { if (e.target.closest('.r-x') && picking) { picking = null; document.body.classList.remove('picking'); } });
 
-initExtras({ map, $, esc, svg, panel, showPlan, showTips, openCard, toast, openFind, PLACES, CATS, CREW,
+initExtras({ map, $, esc, svg, panel, toggleLayer, isSat: () => map.hasLayer(sat), showPlan, showTips, openCard, toast, openFind, PLACES, CATS, CREW,
   getState: () => state, getMe: () => me, getCity: () => city });
 let wanted = location.hash.match(/p=([\w-]+)/)?.[1]; // открыли по ссылке на место
 function openWanted() {

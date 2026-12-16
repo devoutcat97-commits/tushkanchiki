@@ -474,8 +474,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .tiles small { font-weight: 500; }
 
 /* Шапка-радар */
-.hud::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: 2px; height: 2px; pointer-events: none;
-  background: linear-gradient(90deg, transparent, var(--teal) 20%, var(--pink) 80%, transparent); opacity: .7; }
 .city button[aria-selected="true"] { box-shadow: inset 0 -4px 0 var(--night); text-shadow: 0 0 1px var(--night); }
 .city { box-shadow: 4px 4px 0 var(--night), 0 0 22px rgba(25, 227, 196, .45); }
 
@@ -489,7 +487,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .links .share { min-height: var(--tap); border: 2px solid var(--night); background: transparent; color: var(--night); font: 700 13px var(--display); padding: 0 12px; }
 
 /* ══ Порция: счётчик, газета, тайные миссии, навигатор, таксист, кластеры, кольца, скелетон ══ */
-.mark.stack { background: radial-gradient(circle, var(--night) 0 56%, transparent 57%), var(--ring, var(--c)); color: var(--paper); border-color: var(--night); }
+.mark.stack { background: radial-gradient(circle, var(--night) 0 68%, var(--c) 70%); color: var(--paper); border-color: var(--night); }
 
 .walk-ring { stroke: var(--paper); stroke-width: 1; stroke-dasharray: 3 7; opacity: .28; }
 .walk-t { display: block; translate: -50% -50%; white-space: nowrap; font: 500 10px var(--body); color: var(--paper); opacity: .45; }
