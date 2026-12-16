@@ -487,7 +487,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .links .share { min-height: var(--tap); border: 2px solid var(--night); background: transparent; color: var(--night); font: 700 13px var(--display); padding: 0 12px; }
 
 /* ══ Порция: счётчик, газета, тайные миссии, навигатор, таксист, кластеры, кольца, скелетон ══ */
-.mark.stack { background: radial-gradient(circle, var(--night) 0 68%, var(--c) 70%); color: var(--paper); border-color: var(--night); }
+.mark.stack { background: var(--c); color: var(--night); border-color: var(--night); }
 
 .walk-ring { stroke: var(--paper); stroke-width: 1; stroke-dasharray: 3 7; opacity: .28; }
 .walk-t { display: block; translate: -50% -50%; white-space: nowrap; font: 500 10px var(--body); color: var(--paper); opacity: .45; }
