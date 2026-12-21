@@ -1,4 +1,4 @@
-import { REVIEWS } from './reviews.js?v=24';
+import { REVIEWS } from './reviews.js?v=25';
 // Места из рилсов «Тушканчики Инстаграма». approx: true — координаты примерные, уточнить.
 // shortcut: отзывы (pros/cons) заполнены только где были в комментариях; добрать из Google при поиске точек.
 // icon — path для SVG 24×24, обводка currentColor

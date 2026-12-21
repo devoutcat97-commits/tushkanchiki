@@ -1,5 +1,5 @@
 // Меню и всё, что в нём: касса, «мы здесь», разговорник, колесо, миссии; плюс «был здесь» и фото в карточке.
-import { put, savePhoto, loadPhoto, deletePhoto } from './store.js?v=24';
+import { put, savePhoto, loadPhoto, deletePhoto } from './store.js?v=25';
 
 let X; // контекст из app.js: { map, $, esc, svg, panel, getState, getMe, getCity, openCard, PLACES, CATS, CREW }
 const ago = t => { const m = Math.round((Date.now() - t) / 60000);
@@ -85,9 +85,9 @@ function backHandler(extra) {
 
 // ── Раздел для своих: лежит зашифрованным, пароль знает банда. Исходник вне репозитория.
 const unb64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
-const normPass = p => p.toLowerCase().replace(/[^a-z0-9]/g, '');
+const normPass = p => p.normalize('NFC').toLowerCase().replaceAll('ё', 'е').replace(/[^a-zа-я0-9]/g, '');
 async function unlock(pass) {
-  const res = await fetch('./locked.json?v=24'); if (!res.ok) throw new Error('net');
+  const res = await fetch('./locked.json?v=25'); if (!res.ok) throw new Error('net');
   const f = await res.json(), sub = crypto.subtle;
   const base = await sub.importKey('raw', new TextEncoder().encode(normPass(pass)), 'PBKDF2', false, ['deriveKey']);
   const key = await sub.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: unb64(f.salt), iterations: f.iter }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
