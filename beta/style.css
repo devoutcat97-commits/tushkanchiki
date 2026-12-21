@@ -557,3 +557,33 @@ button { font: inherit; color: inherit; cursor: pointer; }
 @media (max-width: 360px) { .add .two { grid-template-columns: 1fr; } }
 .drink span { display: grid; color: var(--night); }
 #panelBody h2:focus { outline: none; } /* программный фокус для диктора, кольцо не нужно */
+
+/* ── Раздел для своих */
+.w-tabs, .w-chips { display: flex; gap: 8px; margin: 0 0 14px; }
+.w-tabs { overflow-x: auto; margin-inline: -20px; padding: 4px 20px 8px; scrollbar-width: none; }
+.w-chips { flex-wrap: wrap; }
+.w-tabs button, .w-chips button { flex: none; min-height: var(--tap); padding: 0 12px; border: 2px solid #8f76bd; border-radius: 4px; background: none; font-weight: 500; }
+.w-tabs [aria-pressed=true] { background: var(--sticker); border-color: var(--sticker); color: var(--night); }
+.w-chips [aria-pressed=true] { background: var(--teal); border-color: var(--teal); color: var(--night); }
+.w-note { margin: 0 0 14px; font-size: 14px; color: #cbb8ea; }
+.w-find { width: 100%; min-height: 48px; margin: 0 0 10px; padding: 0 12px; border: 3px solid var(--night); border-radius: 0; background: var(--paper); color: var(--night); font: 16px var(--body); }
+.wt { width: 100%; margin: 0 0 24px; border-collapse: collapse; table-layout: fixed; background: var(--paper); color: var(--night); font-size: 14px; line-height: 1.3; }
+.wt caption { padding: 0 0 6px; text-align: left; font: 700 24px var(--hand); color: var(--teal); }
+.wt th, .wt td { padding: 10px 8px; text-align: left; vertical-align: middle; overflow-wrap: break-word; hyphens: auto; }
+.wt thead th { background: var(--night); color: #cbb8ea; font-size: 13px; font-weight: 500; padding-block: 8px; }
+.wt th:first-child { width: 39%; } .wt th:nth-child(2) { width: 27%; }
+.wt tbody tr:not(.wt-more) { border-top: 1px solid rgba(26, 11, 51, .18); }
+.wt tbody th { font-weight: 700; }
+.wt [data-row] { position: relative; width: 100%; min-height: 28px; padding: 0 0 0 14px; border: 0; background: none; font-weight: 700; text-align: left; }
+.wt [data-row]::before { content: '▸'; position: absolute; left: 0; color: #b0135a; }
+.wt [aria-expanded=true]::before { rotate: 90deg; }
+.wt tr:has([data-row]) { cursor: pointer; }
+.wt-more td { padding: 0 12px 12px 22px; }
+.wt-more p { margin: 0 0 6px; } .wt-mark { font-weight: 700; color: #0b6b5e; }
+.wtext h3 { margin: 18px 0 6px; font: 700 24px var(--hand); color: var(--teal); }
+.wtext p { margin: 0 0 10px; } .wtext ul { margin: 0 0 12px; padding-left: 20px; display: grid; gap: 8px; }
+.w-sos { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
+.w-sos a { display: grid; place-items: center; min-height: var(--tap); padding: 0 14px; background: var(--sticker); color: var(--night); font-weight: 700; text-decoration: none; }
+.lock { display: grid; gap: 12px; margin-top: 16px; } .lock label { display: grid; gap: 6px; }
+.lock input { min-height: 48px; padding: 0 12px; border: 3px solid var(--night); border-radius: 0; background: var(--paper); color: var(--night); font: 16px var(--body); }
+.lock button { min-height: 48px; border: 0; background: var(--sticker); color: var(--night); font: 900 16px var(--display); } .lock p { margin: 0; }
