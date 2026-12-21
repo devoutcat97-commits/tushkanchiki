@@ -1,5 +1,5 @@
 // Меню и всё, что в нём: касса, «мы здесь», разговорник, колесо, миссии; плюс «был здесь» и фото в карточке.
-import { put, savePhoto, loadPhoto, deletePhoto } from './store.js?v=23';
+import { put, savePhoto, loadPhoto, deletePhoto } from './store.js?v=24';
 
 let X; // контекст из app.js: { map, $, esc, svg, panel, getState, getMe, getCity, openCard, PLACES, CATS, CREW }
 const ago = t => { const m = Math.round((Date.now() - t) / 60000);
@@ -13,6 +13,7 @@ export function initExtras(ctx) {
   X.$('#openMenu').onclick = showMenu;
   mates.addTo(X.map);
   if (localStorage.getItem('tush-live') === '1') startLive();
+  if (localStorage.getItem('tush-t') && localStorage.getItem('tush-key')) unlock(localStorage.getItem('tush-key')).then(m => { secretMod ??= m; }).catch(() => {});
 }
 
 // Вызывается на каждое изменение общей базы.
@@ -21,6 +22,7 @@ export function onState() {
   if (!onState.started) { onState.started = true; loadTrails(); setInterval(loadTrails, 60000); } // после подключения к базе
   if (!X.$('#panel').hidden && X.$('#panelBody').dataset.view === 'menu') showMenu();
   const h = X.$('#panel').hidden ? '' : X.$('#panelBody').dataset.view;
+  secretMod?.refresh();
   if (h === 'drinks') showDrinks(); if (h === 'paper') showPaper();
   if (h === 'kassa') showKassa(); if (h === 'here') showHere(); if (h === 'missions') showMissions();
 }
@@ -85,17 +87,17 @@ function backHandler(extra) {
 const unb64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
 const normPass = p => p.toLowerCase().replace(/[^a-z0-9]/g, '');
 async function unlock(pass) {
-  const res = await fetch('./locked.json?v=23'); if (!res.ok) throw new Error('net');
+  const res = await fetch('./locked.json?v=24'); if (!res.ok) throw new Error('net');
   const f = await res.json(), sub = crypto.subtle;
   const base = await sub.importKey('raw', new TextEncoder().encode(normPass(pass)), 'PBKDF2', false, ['deriveKey']);
-  const key = await sub.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: unb64(f.salt), iterations: f.iter }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  const key = await sub.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: unb64(f.salt), iterations: f.iter }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
   const code = await sub.decrypt({ name: 'AES-GCM', iv: unb64(f.iv) }, key, unb64(f.data)); // чужой пароль здесь падает с OperationError
   const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
-  try { return await import(url); } finally { URL.revokeObjectURL(url); }
+  try { const mod = await import(url); mod.init({ X, back, backHandler, bigPhrase, put, key, ready: () => !!onState.started }); return mod; } finally { URL.revokeObjectURL(url); }
 }
 let secretMod = null;
 async function showLocked() {
-  const open = () => secretMod.show({ X, back, backHandler });
+  const open = () => secretMod.show();
   if (secretMod) return open();
   X.panel(`${back}<h2>Для своих</h2><form class="lock"><label>Пароль банды
     <input name="p" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="lockMsg" required></label>
@@ -221,11 +223,13 @@ function showPhrases() {
     ${PHRASES.map(([g, list]) => `<section class="day"><h3>${g}</h3><ul class="phrases">${list.map(([ru, th, tr]) =>
       `<li><button data-th="${X.esc(th)}" data-ru="${X.esc(ru)}"><b>${ru}</b><span lang="th">${th}</span><small>${tr}</small></button></li>`).join('')}</ul></section>`).join('')}`, 'phrases');
   backHandler(e => {
-    const b = e.target.closest('[data-th]'); if (!b) return;
-    const el = document.createElement('div'); el.className = 'show-phrase';
-    el.innerHTML = `<p lang="th">${X.esc(b.dataset.th)}</p><small>${X.esc(b.dataset.ru)} · тапни, чтобы закрыть</small>`;
-    el.onclick = () => el.remove(); document.body.append(el);
+    const b = e.target.closest('[data-th]'); if (b) bigPhrase(b);
   });
+}
+function bigPhrase(b) {
+  const el = document.createElement('div'); el.className = 'show-phrase';
+  el.innerHTML = `<p lang="th">${X.esc(b.dataset.th)}</p><small>${X.esc(b.dataset.ru)} · тапни, чтобы закрыть</small>`;
+  el.onclick = () => el.remove(); document.body.append(el);
 }
 
 // ── Куда сегодня: барабан по местам, где кто-то хочет; если таких нет — по всем местам города
