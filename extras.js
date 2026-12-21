@@ -1,5 +1,5 @@
 // Меню и всё, что в нём: касса, «мы здесь», разговорник, колесо, миссии; плюс «был здесь» и фото в карточке.
-import { put, savePhoto, loadPhoto, deletePhoto } from './store.js?v=19';
+import { put, savePhoto, loadPhoto, deletePhoto } from './store.js?v=25';
 
 let X; // контекст из app.js: { map, $, esc, svg, panel, getState, getMe, getCity, openCard, PLACES, CATS, CREW }
 const ago = t => { const m = Math.round((Date.now() - t) / 60000);
@@ -13,6 +13,7 @@ export function initExtras(ctx) {
   X.$('#openMenu').onclick = showMenu;
   mates.addTo(X.map);
   if (localStorage.getItem('tush-live') === '1') startLive();
+  if (localStorage.getItem('tush-t') && localStorage.getItem('tush-key')) unlock(localStorage.getItem('tush-key')).then(m => { secretMod ??= m; }).catch(() => {});
 }
 
 // Вызывается на каждое изменение общей базы.
@@ -21,6 +22,7 @@ export function onState() {
   if (!onState.started) { onState.started = true; loadTrails(); setInterval(loadTrails, 60000); } // после подключения к базе
   if (!X.$('#panel').hidden && X.$('#panelBody').dataset.view === 'menu') showMenu();
   const h = X.$('#panel').hidden ? '' : X.$('#panelBody').dataset.view;
+  secretMod?.refresh();
   if (h === 'drinks') showDrinks(); if (h === 'paper') showPaper();
   if (h === 'kassa') showKassa(); if (h === 'here') showHere(); if (h === 'missions') showMissions();
 }
@@ -30,7 +32,7 @@ const TILES = [
   ['plan', 'План', 'По дням'], ['kassa', 'Касса', 'Кто кому должен'], ['here', 'Мы здесь', 'Где банда'],
   ['wheel', 'Куда сегодня?', 'Крутануть'], ['missions', 'Миссии', 'Ачивки банды'], ['phrases', 'Разговорник', 'Тайский для выживания'],
   ['drinks', 'Счётчик', 'Сколько выпито'], ['layer', 'Спутник', 'Снимок вместо неона'], ['paper', 'Газета дня', 'Первая полоса'],
-  ['tips', 'Лайфхаки', 'Из рилсов']];
+  ['tips', 'Лайфхаки', 'Из рилсов'], ['locked', 'Для своих', 'Вход по паролю']];
 // Что нового от других: самое свежее время по разделу (свои действия не считаем)
 function fresh() {
   const st = X.getState(), me = X.getMe(), out = {};
@@ -73,12 +75,45 @@ function showMenu() {
     markSeen(k); badge();
     if (k === 'layer') { X.toggleLayer(); X.$('#panel').hidden = true; return X.toast(X.isSat() ? 'Включён спутник' : 'Снова неон'); }
     if (k === 'near') { X.$('#panel').hidden = true; return X.openFind(); }
-    ({ plan: X.showPlan, tips: X.showTips, kassa: showKassa, here: showHere, wheel: showWheel, missions: showMissions, phrases: showPhrases, drinks: showDrinks, paper: showPaper })[k]();
+    ({ plan: X.showPlan, tips: X.showTips, kassa: showKassa, here: showHere, wheel: showWheel, missions: showMissions, phrases: showPhrases, drinks: showDrinks, paper: showPaper, locked: showLocked })[k]();
   };
 }
 const back = '<button class="back" data-back>← Меню</button>';
 function backHandler(extra) {
   X.$('#panelBody').onclick = e => { if (e.target.closest('[data-back]')) return showMenu(); extra?.(e); };
+}
+
+// ── Раздел для своих: лежит зашифрованным, пароль знает банда. Исходник вне репозитория.
+const unb64 = t => Uint8Array.from(atob(t), c => c.charCodeAt(0));
+const normPass = p => p.normalize('NFC').toLowerCase().replaceAll('ё', 'е').replace(/[^a-zа-я0-9]/g, '');
+async function unlock(pass) {
+  const res = await fetch('./locked.json?v=25'); if (!res.ok) throw new Error('net');
+  const f = await res.json(), sub = crypto.subtle;
+  const base = await sub.importKey('raw', new TextEncoder().encode(normPass(pass)), 'PBKDF2', false, ['deriveKey']);
+  const key = await sub.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: unb64(f.salt), iterations: f.iter }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+  const code = await sub.decrypt({ name: 'AES-GCM', iv: unb64(f.iv) }, key, unb64(f.data)); // чужой пароль здесь падает с OperationError
+  const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+  try { const mod = await import(url); mod.init({ X, back, backHandler, bigPhrase, put, key, ready: () => !!onState.started }); return mod; } finally { URL.revokeObjectURL(url); }
+}
+let secretMod = null;
+async function showLocked() {
+  const open = () => secretMod.show();
+  if (secretMod) return open();
+  X.panel(`${back}<h2>Для своих</h2><form class="lock"><label>Пароль банды
+    <input name="p" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="lockMsg" required></label>
+    <button>Открыть</button><p id="lockMsg" role="status"></p></form>`, 'locked');
+  backHandler();
+  const form = X.$('.lock'), msg = X.$('#lockMsg');
+  const attempt = async pass => {
+    msg.textContent = 'Открываю…';
+    try { secretMod = await unlock(pass); localStorage.setItem('tush-key', pass); if (form.isConnected && !X.$('#panel').hidden) open(); }
+    catch (e) {
+      if (e.name === 'OperationError') { localStorage.removeItem('tush-key'); msg.textContent = 'Пароль не подошёл. Проверь и введи ещё раз'; form.p.setAttribute('aria-invalid', 'true'); form.p.focus(); }
+      else msg.textContent = 'Не загрузилось. Проверь интернет и попробуй ещё раз';
+    }
+  };
+  form.onsubmit = e => { e.preventDefault(); attempt(form.p.value); };
+  const saved = localStorage.getItem('tush-key'); if (saved) attempt(saved);
 }
 
 // ── Касса: кто платил, сколько, на кого делим; в конце — минимум переводов
@@ -188,11 +223,13 @@ function showPhrases() {
     ${PHRASES.map(([g, list]) => `<section class="day"><h3>${g}</h3><ul class="phrases">${list.map(([ru, th, tr]) =>
       `<li><button data-th="${X.esc(th)}" data-ru="${X.esc(ru)}"><b>${ru}</b><span lang="th">${th}</span><small>${tr}</small></button></li>`).join('')}</ul></section>`).join('')}`, 'phrases');
   backHandler(e => {
-    const b = e.target.closest('[data-th]'); if (!b) return;
-    const el = document.createElement('div'); el.className = 'show-phrase';
-    el.innerHTML = `<p lang="th">${X.esc(b.dataset.th)}</p><small>${X.esc(b.dataset.ru)} · тапни, чтобы закрыть</small>`;
-    el.onclick = () => el.remove(); document.body.append(el);
+    const b = e.target.closest('[data-th]'); if (b) bigPhrase(b);
   });
+}
+function bigPhrase(b) {
+  const el = document.createElement('div'); el.className = 'show-phrase';
+  el.innerHTML = `<p lang="th">${X.esc(b.dataset.th)}</p><small>${X.esc(b.dataset.ru)} · тапни, чтобы закрыть</small>`;
+  el.onclick = () => el.remove(); document.body.append(el);
 }
 
 // ── Куда сегодня: барабан по местам, где кто-то хочет; если таких нет — по всем местам города

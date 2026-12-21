@@ -1,8 +1,8 @@
-import { PLACES, CATS, CITIES, CREW, TIPS, BASE, svg } from './places.js?v=19';
-import { SEVEN } from './seven.js?v=19';
-import { ADDR } from './addresses.js?v=19';
-import { initExtras, onState, cardExtras, bindCardExtras } from './extras.js?v=19';
-import { initStore, toggleVote, setDay, addPlace, removePlace } from './store.js?v=19';
+import { PLACES, CATS, CITIES, CREW, TIPS, BASE, svg } from './places.js?v=25';
+import { SEVEN } from './seven.js?v=25';
+import { ADDR } from './addresses.js?v=25';
+import { initExtras, onState, cardExtras, bindCardExtras } from './extras.js?v=25';
+import { initStore, toggleVote, setDay, addPlace, removePlace } from './store.js?v=25';
 
 const $ = s => document.querySelector(s);
 const DAYS = 16; // ~1,5 недели Пхукет + 5 дней Бангкок
